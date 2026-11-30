@@ -13,7 +13,7 @@ vi.mock("@/lib/partner/sep10", async (importOriginal) => {
   };
 });
 
-import { DELETE, GET, POST } from "@/app/api/partner/auth/route";
+import { DELETE, GET, OPTIONS, POST } from "@/app/api/partner/auth/route";
 import { GET as ME } from "@/app/api/partner/me/route";
 
 const SERVER = Keypair.random();
@@ -82,6 +82,19 @@ describe("/api/partner/auth", () => {
     process.env.SEP10_SIGNING_SECRET = SERVER.secret();
     process.env.STELLAR_POLICY_SIGNER_PUBLIC = SERVER.publicKey();
     expect((await challenge(Keypair.random().publicKey())).status).toBe(503);
+  });
+
+  it("answers cross-origin, as SEP-10 requires: CORS on every answer and a preflight", async () => {
+    const partner = Keypair.random();
+    const res = await challenge(partner.publicKey());
+    expect(res.headers.get("access-control-allow-origin")).toBe("*");
+    const refused = await POST(new NextRequest("http://localhost/api/partner/auth", { method: "POST", body: "{}" }));
+    expect(refused.headers.get("access-control-allow-origin")).toBe("*");
+    const preflight = OPTIONS();
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get("access-control-allow-methods")).toContain("POST");
+    expect(preflight.headers.get("access-control-allow-headers")).toContain("Content-Type");
+    expect(preflight.headers.get("access-control-allow-credentials")).toBeNull();
   });
 
   it("DELETE clears the session cookie", async () => {

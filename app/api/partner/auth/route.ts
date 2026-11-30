@@ -9,7 +9,19 @@ export const dynamic = "force-dynamic";
 /** Per IP, as on the contributor challenge: partners behind one NAT share it. */
 const CHALLENGE_IP_LIMIT: RateLimit = { max: 20, windowMs: 60_000 };
 
-const NO_STORE = { "Cache-Control": "no-store" };
+/**
+ * SEP-10 requires CORS on the auth endpoint so wallets and anchors on other
+ * origins can sign in. Allowing any origin is safe here: a session needs the
+ * partner's signature on a challenge, and the cookie this sets isn't sent
+ * cross-origin (no credentials are allowed); such callers use the token.
+ */
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization",
+};
+
+const NO_STORE = { "Cache-Control": "no-store", ...CORS };
 
 function unconfigured() {
   return NextResponse.json({ error: "sep10_unconfigured" }, { status: 503, headers: NO_STORE });
@@ -85,7 +97,12 @@ export async function POST(req: NextRequest) {
   return setPartnerCookie(NextResponse.json({ token }, { headers: NO_STORE }), token);
 }
 
-/** DELETE /api/partner/auth — sign out of the partner area. */
+/** DELETE /api/partner/auth — sign out of the partner area (same origin only). */
 export async function DELETE() {
-  return clearPartnerCookie(NextResponse.json({ ok: true }, { headers: NO_STORE }));
+  return clearPartnerCookie(NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } }));
+}
+
+/** The CORS preflight for a cross-origin JSON POST (SEP-10). */
+export function OPTIONS() {
+  return new NextResponse(null, { status: 204, headers: { ...CORS, "Access-Control-Max-Age": "600" } });
 }
