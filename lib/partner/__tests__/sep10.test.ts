@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Keypair, Networks, TransactionBuilder, WebAuth } from "@stellar/stellar-sdk";
 import { prisma, truncateAll } from "@/tests/helpers/db";
 import {
@@ -163,12 +163,53 @@ describe("challenge → signature → verified", () => {
     expect((await verifyChallenge(cfg, real, { loadSigners: notOnChain })).ok).toBe(true);
   });
 
-  it("uses only the newest challenge for an account", async () => {
+  it("hands out the live challenge again, so a stranger's request can't void the partner's", async () => {
     const partner = Keypair.random();
-    const first = sign((await issueChallenge(cfg, partner.publicKey())).transaction, Networks.TESTNET, partner);
-    const second = sign((await issueChallenge(cfg, partner.publicKey())).transaction, Networks.TESTNET, partner);
-    expect(await verifyChallenge(cfg, first, { loadSigners: notOnChain })).toEqual({ ok: false, reason: "challenge_not_found" });
-    expect((await verifyChallenge(cfg, second, { loadSigners: notOnChain })).ok).toBe(true);
+    const mine = await issueChallenge(cfg, partner.publicKey());
+    const signed = sign(mine.transaction, Networks.TESTNET, partner);
+    // Someone else asks for a challenge for the same public account meanwhile.
+    const theirs = await issueChallenge(cfg, partner.publicKey());
+    expect(theirs.transaction).toBe(mine.transaction);
+    expect((await verifyChallenge(cfg, signed, { loadSigners: notOnChain })).ok).toBe(true);
+  });
+
+  it("replaces a challenge with under a minute left", async () => {
+    const partner = Keypair.random();
+    const old = await issueChallenge(cfg, partner.publicKey());
+    await prisma.walletNonce.updateMany({
+      where: { walletAddress: partner.publicKey(), action: SEP10_ACTION },
+      data: { expiresAt: new Date(Date.now() + 30_000) },
+    });
+    const fresh = await issueChallenge(cfg, partner.publicKey());
+    expect(fresh.transaction).not.toBe(old.transaction);
+    expect(await prisma.walletNonce.count({ where: { walletAddress: partner.publicKey(), action: SEP10_ACTION } })).toBe(1);
+    const stale = sign(old.transaction, Networks.TESTNET, partner);
+    expect(await verifyChallenge(cfg, stale, { loadSigners: notOnChain })).toEqual({ ok: false, reason: "challenge_not_found" });
+  });
+
+  it("concurrent requests share one challenge", async () => {
+    const partner = Keypair.random();
+    const [a, b, c] = await Promise.all([1, 2, 3].map(() => issueChallenge(cfg, partner.publicKey())));
+    expect(new Set([a.transaction, b.transaction, c.transaction]).size).toBe(1);
+  });
+
+  it("asks Horizon nothing for a challenge it doesn't hold, or past the caller's budget", async () => {
+    const partner = Keypair.random();
+    const lookups = vi.fn(notOnChain);
+    const unissued = WebAuth.buildChallengeTx(SERVER, partner.publicKey(), "centient.work", 300, Networks.TESTNET, "centient.work");
+    expect(await verifyChallenge(cfg, unissued, { loadSigners: lookups })).toEqual({ ok: false, reason: "challenge_not_found" });
+
+    const issued = (await issueChallenge(cfg, partner.publicKey())).transaction;
+    const blocked = await verifyChallenge(cfg, issued, { loadSigners: lookups, allow: async () => false });
+    expect(blocked).toEqual({ ok: false, reason: "rate_limited" });
+    expect(lookups).not.toHaveBeenCalled();
+
+    // Within budget, an unsigned resubmission does reach the lookup, and is refused.
+    expect(await verifyChallenge(cfg, issued, { loadSigners: lookups, allow: async () => true })).toEqual({
+      ok: false,
+      reason: "bad_signature",
+    });
+    expect(lookups).toHaveBeenCalledTimes(1);
   });
 
   it("checks an existing account's signers against its medium threshold", async () => {

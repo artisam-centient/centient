@@ -89,9 +89,18 @@ export async function POST(req: NextRequest) {
   if (!transaction) {
     return NextResponse.json({ error: "invalid_body" }, { status: 400, headers: NO_STORE });
   }
-  const result = await verifyChallenge(cfg, transaction);
+  const ip = req.headers.get("x-real-ip");
+  if (ip && (await checkWalletRateLimit(`sep10-verify-ip:${ip}`, CHALLENGE_IP_LIMIT))) {
+    return NextResponse.json({ error: "rate_limited" }, { status: 429, headers: NO_STORE });
+  }
+  // Per account, checked after the challenge is parsed and before any Horizon
+  // lookup, so a held challenge can't be resubmitted to hammer Horizon.
+  const result = await verifyChallenge(cfg, transaction, {
+    allow: async (account) => !(await checkWalletRateLimit(`sep10-verify:${account}`, WALLET_BURST_LIMIT)),
+  });
   if (!result.ok) {
-    return NextResponse.json({ error: result.reason }, { status: 401, headers: NO_STORE });
+    const status = result.reason === "rate_limited" ? 429 : 401;
+    return NextResponse.json({ error: result.reason }, { status, headers: NO_STORE });
   }
   const token = await signPartnerToken({ account: result.account, nonce: result.nonce, issuer: cfg.endpoint });
   return setPartnerCookie(NextResponse.json({ token }, { headers: NO_STORE }), token);

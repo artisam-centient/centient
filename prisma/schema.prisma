@@ -326,6 +326,10 @@ model WalletNonce {
   action            String   @default("link-payout-address")
   // Bound at issue for sign-in challenges; the link flow leaves it null.
   networkPassphrase String?
+  // #245: the SEP-10 challenge transaction itself, so a live one is handed out
+  // again instead of being replaced (a public request can't void a partner's
+  // pending signature). Null for the other flows.
+  payload           String?
   issuedAt          DateTime @default(now())
   expiresAt         DateTime
   createdAt         DateTime @default(now())
