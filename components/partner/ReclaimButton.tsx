@@ -16,7 +16,7 @@ export default function ReclaimButton({ campaignId, account, escrowed }: { campa
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<{ hash: string; explorer: string; returned: string } | null>(null);
+  const [done, setDone] = useState<{ hash: string; explorer: string; returned: string; pending?: boolean } | null>(null);
 
   async function reclaim() {
     setError(null);
@@ -33,9 +33,10 @@ export default function ReclaimButton({ campaignId, account, escrowed }: { campa
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ xdr: signed }),
       });
-      const result = (await sent.json()) as { hash?: string; explorer?: string; returned?: string };
-      if (!sent.ok || !result.hash) throw new Error("The reclaim didn't go through. Nothing moved.");
-      setDone({ hash: result.hash, explorer: result.explorer ?? "", returned: result.returned ?? "0" });
+      const result = (await sent.json().catch(() => ({}))) as { hash?: string; explorer?: string; returned?: string; status?: string };
+      if (!result.hash) throw new Error("The reclaim didn't go through. Nothing moved.");
+      if (!sent.ok && result.status !== "unconfirmed") throw new Error("The reclaim failed on-chain, so nothing moved.");
+      setDone({ hash: result.hash, explorer: result.explorer ?? "", returned: result.returned ?? "", pending: result.status === "unconfirmed" });
       setPhase("idle");
       router.refresh();
     } catch (e) {
@@ -47,7 +48,9 @@ export default function ReclaimButton({ campaignId, account, escrowed }: { campa
   if (done) {
     return (
       <p className="rounded-2xl bg-primary-container/30 px-4 py-3 font-body text-sm text-on-surface">
-        {usdc(done.returned)} USDC is back in your wallet.{" "}
+        {done.pending
+          ? "Sent. It isn't confirmed yet; check the transaction before trying again."
+          : `${usdc(done.returned || "0")} USDC is back in your wallet.`}{" "}
         <a href={done.explorer} target="_blank" rel="noreferrer" className="font-mono text-primary underline">
           {shortHash(done.hash)}
         </a>

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { withPartner } from "@/lib/partner/session";
 import { findOwnCampaign } from "@/lib/partner/campaigns";
-import { checkSignedCall, submitWalletCall, WalletCallRefused } from "@/lib/stellar/escrow/wallet-call";
+import { checkSignedCall, submitWalletCall, WalletCallRefused, WalletCallUnconfirmed } from "@/lib/stellar/escrow/wallet-call";
 import { EscrowError } from "@/lib/stellar/escrow";
 import { explorerUrl } from "@/lib/stellar/config";
 
@@ -37,7 +37,13 @@ export const POST = withPartner<Ctx>(async (req, { params }, partner) => {
       explorer: `${explorerUrl()}/tx/${sent.hash}`,
     });
   } catch (error) {
+    if (error instanceof WalletCallUnconfirmed) {
+      return NextResponse.json(
+        { hash: error.hash, explorer: `${explorerUrl()}/tx/${error.hash}`, status: "unconfirmed" },
+        { status: 202 },
+      );
+    }
     const hash = error instanceof EscrowError ? error.hash : undefined;
-    return NextResponse.json({ error: "not_confirmed", hash }, { status: 502 });
+    return NextResponse.json({ error: "failed", hash }, { status: 502 });
   }
 });

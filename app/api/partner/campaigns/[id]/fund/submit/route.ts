@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { withPartner } from "@/lib/partner/session";
 import { findOwnCampaign } from "@/lib/partner/campaigns";
 import { fundCredited, indexNow, parseAmount, partnerFundingEnabled } from "@/lib/partner/funding";
-import { checkSignedCall, submitWalletCall, WalletCallRefused } from "@/lib/stellar/escrow/wallet-call";
+import { checkSignedCall, submitWalletCall, WalletCallRefused, WalletCallUnconfirmed } from "@/lib/stellar/escrow/wallet-call";
 import { EscrowError } from "@/lib/stellar/escrow";
 import { explorerUrl } from "@/lib/stellar/config";
 
@@ -47,6 +47,15 @@ export const POST = withPartner<Ctx>(async (req, { params }, partner) => {
   try {
     sent = await submitWalletCall(tx, "fund");
   } catch (error) {
+    if (error instanceof WalletCallUnconfirmed) {
+      // Sent, not yet confirmed: it may still land. The dashboard keeps
+      // checking this hash; it must not offer to fund again as if nothing moved.
+      await indexNow(row.contractId);
+      return NextResponse.json(
+        { hash: error.hash, explorer: `${explorerUrl()}/tx/${error.hash}`, status: "unconfirmed" },
+        { status: 202, headers: NO_STORE },
+      );
+    }
     const hash = error instanceof EscrowError ? error.hash : undefined;
     return NextResponse.json({ error: "failed", hash }, { status: 502, headers: NO_STORE });
   }

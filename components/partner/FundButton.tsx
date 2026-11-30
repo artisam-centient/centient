@@ -19,7 +19,7 @@ export default function FundButton({ campaignId, account, remaining }: { campaig
   const [amount, setAmount] = useState(usdc(remaining));
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
-  const [tx, setTx] = useState<{ hash: string; explorer: string } | null>(null);
+  const [tx, setTx] = useState<{ hash: string; explorer: string; failed?: boolean } | null>(null);
 
   async function waitForCredit(hash: string) {
     for (let i = 0; i < 20; i += 1) {
@@ -56,8 +56,14 @@ export default function FundButton({ campaignId, account, remaining }: { campaig
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ xdr: signed, amount }),
       });
-      const result = (await sent.json()) as { hash?: string; explorer?: string; status?: string };
-      if (!sent.ok || !result.hash) throw new Error(FUNDING_MESSAGES.failed);
+      const result = (await sent.json().catch(() => ({}))) as { hash?: string; explorer?: string; status?: string; error?: string };
+      if (!result.hash) throw new Error(FUNDING_MESSAGES.failed);
+      if (!sent.ok && result.status !== "unconfirmed") {
+        // A transaction that failed on-chain moved nothing; say so, with its hash.
+        setTx({ hash: result.hash, explorer: result.explorer ?? "", failed: true });
+        setPhase("idle");
+        return;
+      }
       setTx({ hash: result.hash, explorer: result.explorer ?? "" });
       if (result.status === "credited") {
         setPhase("credited");
@@ -75,7 +81,11 @@ export default function FundButton({ campaignId, account, remaining }: { campaig
   if (tx) {
     return (
       <p className="rounded-2xl bg-primary-container/30 px-4 py-3 font-body text-sm text-on-surface">
-        {phase === "credited" ? "Funded and credited." : "Funded. Waiting for the escrow index to credit it…"}{" "}
+        {tx.failed
+          ? "The transaction failed on-chain, so nothing moved."
+          : phase === "credited"
+            ? "Funded and credited."
+            : "Sent. Waiting for it to confirm and be credited; don't fund again until it is."}{" "}
         <a href={tx.explorer} target="_blank" rel="noreferrer" className="font-mono text-primary underline">
           {shortHash(tx.hash)}
         </a>

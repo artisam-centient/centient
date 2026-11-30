@@ -90,6 +90,17 @@ export function checkSignedCall(xdr: string, account: string, call: WalletCall, 
   return tx;
 }
 
+/**
+ * The network accepted the transaction but it wasn't confirmed in time. It may
+ * still land: callers must show the hash as pending, never as "nothing moved".
+ */
+export class WalletCallUnconfirmed extends Error {
+  constructor(readonly method: string, readonly hash: string) {
+    super(`escrow ${method}: accepted but not confirmed yet (${hash})`);
+    this.name = "WalletCallUnconfirmed";
+  }
+}
+
 export interface SubmittedCall {
   hash: string;
   ledger: number;
@@ -120,5 +131,5 @@ export async function submitWalletCall(
     }
     await new Promise((r) => setTimeout(r, 1_000));
   }
-  throw new EscrowError(method, "the transaction wasn't confirmed in time", { hash: sent.hash });
+  throw new WalletCallUnconfirmed(method, sent.hash);
 }

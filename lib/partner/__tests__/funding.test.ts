@@ -128,3 +128,23 @@ describe("the signed fund must be exactly what was built", () => {
     expect(await res.json()).toEqual({ error: "funding_off" });
   });
 });
+
+describe("a fund that isn't confirmed in time", () => {
+  it("surfaces as unconfirmed with its hash, never as nothing moved", async () => {
+    const { submitWalletCall, WalletCallUnconfirmed } = await import("@/lib/stellar/escrow/wallet-call");
+    vi.useFakeTimers();
+    try {
+      const server = {
+        sendTransaction: vi.fn(async () => ({ status: "PENDING", hash: "ab".repeat(32) })),
+        getTransaction: vi.fn(async () => ({ status: "NOT_FOUND" })),
+      };
+      const done = submitWalletCall({} as never, "fund", server as never).catch((e) => e);
+      await vi.advanceTimersByTimeAsync(61_000);
+      const error = await done;
+      expect(error).toBeInstanceOf(WalletCallUnconfirmed);
+      expect(error.hash).toBe("ab".repeat(32));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
