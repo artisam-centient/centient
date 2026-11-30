@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Client } from "@/lib/stellar/escrow/client.generated";
 import {
   EscrowConfigError,
@@ -215,6 +215,13 @@ describe("checkEscrow", () => {
       status: "error",
       problem: "config",
     });
+    for (const platform of [undefined, "", "not-an-account"]) {
+      const readConfig = vi.fn(async () => good);
+      await expect(
+        checkEscrow({ env: { ESCROW_CONTRACT_ID: CONTRACT, STELLAR_PLATFORM_ACCOUNT: platform }, readConfig }),
+      ).resolves.toEqual({ status: "error", contractId: CONTRACT, problem: "config" });
+      expect(readConfig).not.toHaveBeenCalled();
+    }
     await expect(
       checkEscrow({
         env,

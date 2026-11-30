@@ -350,6 +350,12 @@ export async function checkEscrow(
   } catch {
     return { status: "error", problem: "config" };
   }
+  // Without the payout account there is nothing to check the admin against,
+  // and an unchecked admin is not healthy.
+  const platform = env.STELLAR_PLATFORM_ACCOUNT?.trim();
+  if (!platform || !/^G[A-Z2-7]{55}$/.test(platform)) {
+    return { status: "error", contractId, problem: "config" };
+  }
   let config: Config;
   try {
     config = await (options.readConfig ?? (() => readEscrowConfig(createEscrowClient({ env }))))();
@@ -357,7 +363,6 @@ export async function checkEscrow(
     return { status: "error", contractId, problem: "unreachable" };
   }
   if (config.token !== sac) return { status: "error", contractId, problem: "wrong_token" };
-  const platform = env.STELLAR_PLATFORM_ACCOUNT?.trim();
-  if (platform && config.admin !== platform) return { status: "error", contractId, problem: "wrong_admin" };
+  if (config.admin !== platform) return { status: "error", contractId, problem: "wrong_admin" };
   return { status: "ok", contractId, token: config.token, admin: config.admin, payout: config.payout };
 }
