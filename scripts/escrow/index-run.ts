@@ -6,7 +6,8 @@
 // Indexes from --from to RPC's latest ledger, prints every event recorded and
 // the campaign credits, then forgets the cursor and reads the same range again:
 // the replay must record 0 events and leave every credit unchanged (the SOW's
-// exactly-once metric). Use a test database, never production's.
+// exactly-once metric). It deletes the index's rows first, so it refuses any
+// database that isn't on this machine and named *test*.
 import prisma from "@/lib/prisma";
 import { escrowContractId } from "@/lib/stellar/escrow";
 import { indexEscrowEvents } from "@/lib/stellar/escrow/indexer";
@@ -18,13 +19,32 @@ function arg(name: string): string | undefined {
   return i >= 0 ? process.argv[i + 1] : undefined;
 }
 
+/**
+ * This script deletes the escrow index's rows before it runs. Refuse anything
+ * but a database on this machine whose name says it's a test database: a
+ * deny-list of production hostnames would miss a host it didn't list.
+ */
+function assertLocalTestDatabase(url: string | undefined) {
+  let parsed: URL;
+  try {
+    parsed = new URL(url ?? "");
+  } catch {
+    throw new Error("set DATABASE_URL to a local test database");
+  }
+  const local = ["localhost", "127.0.0.1", "[::1]", "::1"].includes(parsed.hostname);
+  const name = parsed.pathname.replace(/^\//, "");
+  if (!local || !/test/i.test(name)) {
+    throw new Error(`refusing ${parsed.hostname}/${name}: index-run deletes index rows, so it runs only on a local database named *test*`);
+  }
+}
+
 async function credits(contractId: string) {
   const rows = await prisma.escrowCampaignCredit.findMany({ where: { contractId }, orderBy: { campaign: "asc" } });
   return rows.map((r) => `${r.campaign}  funded ${unitsToUsdcString(r.funded)}  released ${unitsToUsdcString(r.released)}  returned ${unitsToUsdcString(r.returned)}  events ${r.events}`);
 }
 
 async function main() {
-  if (/railway|rlwy|prod/i.test(process.env.DATABASE_URL ?? "")) throw new Error("use a test database");
+  assertLocalTestDatabase(process.env.DATABASE_URL);
   const contractId = escrowContractId();
   const from = Number(arg("from"));
   if (!Number.isInteger(from) || from <= 0) throw new Error("--from <ledger> is required");
