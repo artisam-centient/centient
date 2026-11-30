@@ -129,20 +129,55 @@ describe("the signed fund must be exactly what was built", () => {
   });
 });
 
-describe("a fund that isn't confirmed in time", () => {
-  it("surfaces as unconfirmed with its hash, never as nothing moved", async () => {
+describe("a fund whose outcome isn't known yet", () => {
+  const signedTx = () => {
+    const tx = new TransactionBuilder(new Account(partner.publicKey(), "1"), { fee: "100", networkPassphrase: Networks.TESTNET })
+      .addOperation(new Contract(ESCROW).call("reclaim", nativeToScVal(row.id, { type: "string" })))
+      .setTimeout(60)
+      .build();
+    tx.sign(partner);
+    return tx;
+  };
+
+  it("surfaces as unconfirmed with its hash when it isn't confirmed in time", async () => {
     const { submitWalletCall, WalletCallUnconfirmed } = await import("@/lib/stellar/escrow/wallet-call");
     vi.useFakeTimers();
     try {
+      const tx = signedTx();
       const server = {
-        sendTransaction: vi.fn(async () => ({ status: "PENDING", hash: "ab".repeat(32) })),
+        sendTransaction: vi.fn(async () => ({ status: "PENDING", hash: tx.hash().toString("hex") })),
         getTransaction: vi.fn(async () => ({ status: "NOT_FOUND" })),
       };
-      const done = submitWalletCall({} as never, "fund", server as never).catch((e) => e);
+      const done = submitWalletCall(tx, "fund", server as never).catch((e) => e);
       await vi.advanceTimersByTimeAsync(61_000);
       const error = await done;
       expect(error).toBeInstanceOf(WalletCallUnconfirmed);
-      expect(error.hash).toBe("ab".repeat(32));
+      expect(error.hash).toBe(tx.hash().toString("hex"));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the hash when RPC's answer to the send is lost, and finds the transaction by it", async () => {
+    const { submitWalletCall, WalletCallUnconfirmed } = await import("@/lib/stellar/escrow/wallet-call");
+    const tx = signedTx();
+    const hash = tx.hash().toString("hex");
+    const landed = {
+      sendTransaction: vi.fn(async () => {
+        throw new Error("socket hang up");
+      }),
+      getTransaction: vi.fn(async (h: string) => (h === hash ? { status: "SUCCESS", ledger: 7, returnValue: undefined } : { status: "NOT_FOUND" })),
+    };
+    expect(await submitWalletCall(tx, "fund", landed as never)).toMatchObject({ hash, ledger: 7 });
+
+    vi.useFakeTimers();
+    try {
+      const lost = { sendTransaction: landed.sendTransaction, getTransaction: vi.fn(async () => { throw new Error("timeout"); }) };
+      const done = submitWalletCall(tx, "fund", lost as never).catch((e) => e);
+      await vi.advanceTimersByTimeAsync(61_000);
+      const error = await done;
+      expect(error).toBeInstanceOf(WalletCallUnconfirmed);
+      expect(error.hash).toBe(hash);
     } finally {
       vi.useRealTimers();
     }

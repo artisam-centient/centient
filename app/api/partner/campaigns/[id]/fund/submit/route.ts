@@ -50,7 +50,7 @@ export const POST = withPartner<Ctx>(async (req, { params }, partner) => {
     if (error instanceof WalletCallUnconfirmed) {
       // Sent, not yet confirmed: it may still land. The dashboard keeps
       // checking this hash; it must not offer to fund again as if nothing moved.
-      await indexNow(row.contractId);
+      await indexNow(row.contractId).catch(() => undefined);
       return NextResponse.json(
         { hash: error.hash, explorer: `${explorerUrl()}/tx/${error.hash}`, status: "unconfirmed" },
         { status: 202, headers: NO_STORE },
@@ -59,8 +59,15 @@ export const POST = withPartner<Ctx>(async (req, { params }, partner) => {
     const hash = error instanceof EscrowError ? error.hash : undefined;
     return NextResponse.json({ error: "failed", hash }, { status: 502, headers: NO_STORE });
   }
-  await indexNow(row.contractId);
-  const credited = await fundCredited(row.contractId, row.id, sent.hash);
+  // The fund is final; a failing index run or lookup only means we can't say
+  // "credited" yet. Never lose the hash over it.
+  let credited = null;
+  try {
+    await indexNow(row.contractId);
+    credited = await fundCredited(row.contractId, row.id, sent.hash);
+  } catch {
+    credited = null;
+  }
   return NextResponse.json(
     {
       hash: sent.hash,
