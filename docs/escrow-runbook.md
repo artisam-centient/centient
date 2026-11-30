@@ -159,3 +159,21 @@ stellar contract invoke --id <CONTRACT_ID> --source-account centient-escrow-depl
 `anchored --campaign … --export …` returns an anchored root. An unknown
 campaign answers `Error(Contract, #3)`. The codes are listed in
 `contracts/escrow/src/lib.rs`.
+
+## Event indexer
+
+`escrow-index-cron` calls `POST /api/cron/escrow-index` every 5 minutes (#252). It pages Stellar RPC `getEvents` for `ESCROW_CONTRACT_ID` from the cursor in `escrow_index_cursors`, and records each `funded`, `release_queued`, `released`, `refunded`, `reclaimed` and `anchored` event once in `escrow_events`. The primary key is the RPC event ID. Only an event's first insert updates the campaign's totals in `escrow_campaign_credits`, so a replay or an overlapping run credits nothing. Each page's events and the cursor after it commit together.
+
+- **First run:** starts at `ESCROW_INDEX_START_LEDGER`, set in `.railway/railway.ts` to a ledger before the live escrow's first event.
+- **Lag:** `GET /api/health/escrow-indexer` reports how many ledgers the index is behind RPC right now. It answers 503 past `ESCROW_INDEX_MAX_LAG_LEDGERS` (default 720, about an hour). F20's alert (#263) reads it.
+- **Gap:** RPC keeps about 7 days of events. If the cursor falls out of that window, the indexer sets `gapDetected`, pages Discord and stops, instead of skipping. To recover:
+  1. Rebuild the missing range from an archive RPC, or from the contract's state through `balance()`/`campaign()`.
+  2. Clear `gapDetected` and set `cursor` to null with `startLedger` inside the window.
+- **Check it on testnet:**
+
+  ```bash
+  DATABASE_URL=<a test database> ESCROW_CONTRACT_ID=C… STELLAR_NETWORK=testnet \
+    npm run escrow:index-run -- --from <ledger>
+  ```
+
+  It indexes from that ledger, then forgets the cursor and replays the same range. The replay must record 0 events and leave every credit unchanged.

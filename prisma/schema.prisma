@@ -813,3 +813,68 @@ model EmailSend {
   @@index([userId, kind, sentAt])
   @@map("email_sends")
 }
+
+// ── Campaign escrow index (#252) ───────────────────────────────────────────────
+// The escrow contract's events, read from Stellar RPC `getEvents`, each recorded
+// exactly once: `id` is the RPC event ID, so the database refuses a second row
+// for the same event and a replayed range credits nothing.
+model EscrowEvent {
+  // RPC event ID: "<paging token>-<index>", unique across the network.
+  id             String   @id
+  contractId     String
+  ledger         Int
+  ledgerClosedAt DateTime
+  txHash         String
+  // "funded" | "release_queued" | "released" | "refunded" | "reclaimed" | "anchored"
+  kind           String
+  // The escrow campaign key (the contract's campaign id).
+  campaign       String
+  // USDC units the event moved or queued; null for anchored.
+  amount         BigInt?
+  // The decoded event data, amounts as strings.
+  data           Json
+  createdAt      DateTime @default(now())
+
+  @@index([contractId, campaign])
+  @@index([contractId, ledger])
+  @@map("escrow_events")
+}
+
+// Per-campaign totals, credited only by an event's first insert.
+model EscrowCampaignCredit {
+  contractId String
+  campaign   String
+  funder     String?
+  funded     BigInt   @default(0)
+  queued     BigInt   @default(0)
+  released   BigInt   @default(0)
+  returned   BigInt   @default(0)
+  closed     Boolean  @default(false)
+  events     Int      @default(0)
+  lastLedger Int      @default(0)
+  updatedAt  DateTime @updatedAt
+
+  @@id([contractId, campaign])
+  @@map("escrow_campaign_credits")
+}
+
+// Where the indexer is, per contract. Written in the same transaction as the
+// events it read, so a restart resumes with no gap and no duplicate.
+model EscrowIndexCursor {
+  contractId   String    @id
+  // RPC paging cursor after the last page read; null before the first page.
+  cursor       String?
+  // The ledger the next read starts at when there is no cursor yet.
+  startLedger  Int
+  // The newest ledger RPC had reached at the last read, and how far behind it we are.
+  latestLedger Int       @default(0)
+  lagLedgers   Int       @default(0)
+  lastRunAt    DateTime?
+  // Set when the cursor fell outside RPC's retention window: the index has a
+  // gap and the worker stops until someone rebuilds it.
+  gapDetected  Boolean   @default(false)
+  lastError    String?
+  updatedAt    DateTime  @updatedAt
+
+  @@map("escrow_index_cursors")
+}
