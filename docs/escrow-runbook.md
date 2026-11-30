@@ -14,6 +14,27 @@ runbook with #266.
 > funding (#247). If #250 finds a defect, the fix is a fresh deployment
 > (below), never a patch.
 
+The suite has two halves, and both must pass for a new wasm before it goes live:
+
+- `npm run contracts:test` runs `contracts/escrow/src/test_auth.rs`. Every
+  entry point runs under strict per-call authorization, with no
+  `mock_all_auths`, so each test shows who may and who may not make the call.
+  It also covers the cap, balance, one-a-day and 24 h limits, a constructor
+  that can't run again, settings no call can change, no upgrade path, and TTL
+  extension on every write.
+- `npm run escrow:auth-paths` (testnet) covers what a unit test can't: the
+  payout account's 2-of-3 threshold. It makes a throwaway 2-of-3 admin and
+  deploys a fresh escrow for it with `deploy.sh`. It then checks that
+  `queue_release`, `refund` and `anchor` are refused with one signature, both
+  as the transaction source (`txBadAuth`) and as a signed auth entry, and
+  accepted with two. It also checks that `reclaim` needs only the funder.
+  Every USDC unit goes back to the funder. Run it with a partner test wallet:
+
+  ```bash
+  ESCROW_FUNDER_SECRET=$(stellar keys show centient-partner-test) STELLAR_NETWORK=testnet \
+    npm run escrow:auth-paths -- --log /tmp/auth-paths.md
+  ```
+
 ## Deployments
 
 The row marked **Live** is the one `ESCROW_CONTRACT_ID` names (production sets

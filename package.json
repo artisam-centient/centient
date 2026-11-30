@@ -31,6 +31,7 @@
     "contracts:bindings": "scripts/escrow/bindings.sh",
     "escrow:deploy": "scripts/escrow/deploy.sh",
     "escrow:fund-test": "tsx scripts/escrow-fund-test.ts",
+    "escrow:auth-paths": "tsx scripts/escrow/auth-paths.ts",
     "typecheck": "tsc --noEmit",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
