@@ -100,7 +100,7 @@ export function contractErrorCode(error: unknown): number | undefined {
   return match ? Number(match[1]) : undefined;
 }
 
-function toEscrowError(method: string, error: unknown, hash?: string): EscrowError {
+export function toEscrowError(method: string, error: unknown, hash?: string): EscrowError {
   if (error instanceof EscrowError) return error;
   const code = contractErrorCode(error);
   if (code !== undefined) {

@@ -222,6 +222,8 @@ model Campaign {
   uploadJobs UploadJob[]
   balance    CampaignBalance?
   balanceLedger BalanceLedger[]
+  // #251: the partner campaign whose released tranches fund this one, if any.
+  partnerCampaign PartnerCampaign?
 
   @@index([adminUserId])
   @@map("campaigns")
@@ -324,6 +326,10 @@ model WalletNonce {
   action            String   @default("link-payout-address")
   // Bound at issue for sign-in challenges; the link flow leaves it null.
   networkPassphrase String?
+  // #245: the SEP-10 challenge transaction itself, so a live one is handed out
+  // again instead of being replaced (a public request can't void a partner's
+  // pending signature). Null for the other flows.
+  payload           String?
   issuedAt          DateTime @default(now())
   expiresAt         DateTime
   createdAt         DateTime @default(now())
@@ -877,4 +883,30 @@ model EscrowIndexCursor {
   updatedAt    DateTime  @updatedAt
 
   @@map("escrow_index_cursors")
+}
+
+// ── Partner campaigns (#251, ADR-0014) ─────────────────────────────────────────
+// A campaign a partner creates behind its SEP-10 session. Its `id` is the
+// escrow campaign key: the partner funds it into the escrow under this id, and
+// every amount shown for it is read from the contract, never stored here.
+// It becomes a task campaign's budget only through released tranches (#253):
+// an admin links it to a `Campaign`, and each tranche the escrow releases is
+// what credits that campaign's balance.
+model PartnerCampaign {
+  id              String    @id @default(uuid())
+  // The SEP-10-verified G… account that created it and funds it.
+  partnerAccount  String
+  // The escrow contract it lives in (ESCROW_CONTRACT_ID when created).
+  contractId      String
+  name            String
+  // What the partner means to fund, and the largest tranche it allows.
+  budgetUnits     BigInt
+  trancheCapUnits BigInt
+  campaignId      String?   @unique
+  campaign        Campaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([partnerAccount, createdAt])
+  @@map("partner_campaigns")
 }

@@ -12,6 +12,7 @@
 // leaves it for the real signer, the same reasoning as the SEP-53 flow.
 import { Keypair, StrKey, TransactionBuilder, WebAuth, type Horizon } from "@stellar/stellar-sdk";
 import prisma from "@/lib/prisma";
+import { Prisma } from "@/app/generated/prisma/client";
 import { networkPassphrase, server } from "@/lib/stellar/config";
 import { assertPartnerKeysNotPayoutSigners, type CustodyEnvironment } from "@/lib/stellar/key-custody";
 
@@ -20,6 +21,9 @@ export const SEP10_ACTION = "sep10-partner-sign-in";
 
 /** How long a challenge can be signed for. SEP-10 recommends 15 minutes at most. */
 export const CHALLENGE_TIMEOUT_SECONDS = 300;
+
+/** A live challenge is handed out again only while it has at least this long left. */
+export const REUSE_MARGIN_MS = 60_000;
 
 export class Sep10ConfigError extends Error {
   constructor(message: string) {
@@ -84,44 +88,74 @@ function challengeNonce(transaction: string, passphrase: string): string {
 }
 
 /**
- * Build and record a SEP-10 challenge for `account`. Issuing one replaces any
- * earlier challenge for the same account: only the newest can be used.
+ * The SEP-10 challenge for `account`: the live one if there is one, else a new
+ * one. Handing out the same live challenge, instead of replacing it, means a
+ * stranger requesting a challenge for a public account can't void the one the
+ * partner is signing right now.
  */
 export async function issueChallenge(config: Sep10Config, account: string): Promise<IssuedChallenge> {
   if (!isPartnerAccount(account)) throw new Error("issueChallenge: not a G… account");
   const passphrase = networkPassphrase();
-  const transaction = WebAuth.buildChallengeTx(
-    config.keypair,
-    account,
-    config.homeDomain,
-    CHALLENGE_TIMEOUT_SECONDS,
-    passphrase,
-    config.webAuthDomain,
-  );
   const now = new Date();
-  await prisma.walletNonce.deleteMany({
-    where: {
-      OR: [{ expiresAt: { lte: now } }, { walletAddress: account, action: SEP10_ACTION }],
-    },
-  });
-  await prisma.walletNonce.create({
-    data: {
-      walletAddress: account,
-      action: SEP10_ACTION,
-      networkPassphrase: passphrase,
-      nonce: challengeNonce(transaction, passphrase),
-      issuedAt: now,
-      expiresAt: new Date(now.getTime() + CHALLENGE_TIMEOUT_SECONDS * 1000),
-    },
-  });
-  return { transaction, network_passphrase: passphrase };
+  // Leave at least a minute to sign; an older one is replaced.
+  const usableUntil = new Date(now.getTime() + REUSE_MARGIN_MS);
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const live = await prisma.walletNonce.findFirst({
+      where: {
+        walletAddress: account,
+        action: SEP10_ACTION,
+        networkPassphrase: passphrase,
+        expiresAt: { gt: usableUntil },
+        payload: { not: null },
+      },
+    });
+    if (live?.payload) return { transaction: live.payload, network_passphrase: passphrase };
+
+    const transaction = WebAuth.buildChallengeTx(
+      config.keypair,
+      account,
+      config.homeDomain,
+      CHALLENGE_TIMEOUT_SECONDS,
+      passphrase,
+      config.webAuthDomain,
+    );
+    await prisma.walletNonce.deleteMany({
+      where: {
+        OR: [
+          { expiresAt: { lte: now } },
+          { walletAddress: account, action: SEP10_ACTION, expiresAt: { lte: usableUntil } },
+          { walletAddress: account, action: SEP10_ACTION, NOT: { networkPassphrase: passphrase } },
+        ],
+      },
+    });
+    try {
+      await prisma.walletNonce.create({
+        data: {
+          walletAddress: account,
+          action: SEP10_ACTION,
+          networkPassphrase: passphrase,
+          nonce: challengeNonce(transaction, passphrase),
+          payload: transaction,
+          issuedAt: now,
+          expiresAt: new Date(now.getTime() + CHALLENGE_TIMEOUT_SECONDS * 1000),
+        },
+      });
+      return { transaction, network_passphrase: passphrase };
+    } catch (error) {
+      // A concurrent request stored one first: hand that one out instead.
+      if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")) throw error;
+    }
+  }
+  throw new Error("issueChallenge: could not store a challenge");
 }
 
 export type ChallengeRejection =
   | "invalid_challenge"
   | "expired"
   | "bad_signature"
-  | "challenge_not_found";
+  | "challenge_not_found"
+  | "rate_limited";
 
 export type ChallengeResult =
   | { ok: true; account: string; nonce: string }
@@ -156,7 +190,12 @@ export const horizonSigners: LoadSigners = async (account) => {
 export async function verifyChallenge(
   config: Sep10Config,
   transaction: string,
-  options: { loadSigners?: LoadSigners; now?: Date } = {},
+  options: {
+    loadSigners?: LoadSigners;
+    now?: Date;
+    /** Asked before any Horizon lookup: false refuses as `rate_limited`. */
+    allow?: (account: string) => Promise<boolean>;
+  } = {},
 ): Promise<ChallengeResult> {
   const passphrase = networkPassphrase();
   const serverAccount = config.keypair.publicKey();
@@ -176,6 +215,15 @@ export async function verifyChallenge(
     return { ok: false, reason: /expired|timebounds/i.test(message) ? "expired" : "invalid_challenge" };
   }
   if (!isPartnerAccount(account)) return { ok: false, reason: "invalid_challenge" };
+
+  // Nothing reaches Horizon for a challenge we don't hold (unissued, replayed,
+  // replaced) or past the caller's verification budget.
+  const held = await prisma.walletNonce.findFirst({
+    where: { walletAddress: account, action: SEP10_ACTION, nonce, networkPassphrase: passphrase, expiresAt: { gt: now } },
+    select: { id: true },
+  });
+  if (!held) return { ok: false, reason: "challenge_not_found" };
+  if (options.allow && !(await options.allow(account))) return { ok: false, reason: "rate_limited" };
 
   try {
     const onChain = await (options.loadSigners ?? horizonSigners)(account);
