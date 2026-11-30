@@ -1,5 +1,6 @@
 import type { PartnerCampaignView } from "@/lib/partner/campaigns";
 import ReclaimButton from "./ReclaimButton";
+import FundButton from "./FundButton";
 import { usdc, when } from "./format";
 
 const STATUS: Record<PartnerCampaignView["status"], { label: string; className: string }> = {
@@ -21,9 +22,20 @@ function Amount({ label, units, hint }: { label: string; units: string; hint?: s
 }
 
 /** One partner campaign; every amount is read from the escrow contract (#251). */
-export default function CampaignCard({ campaign, account, explorer }: { campaign: PartnerCampaignView; account: string; explorer: string }) {
+export default function CampaignCard({
+  campaign,
+  account,
+  explorer,
+  fundingOn,
+}: {
+  campaign: PartnerCampaignView;
+  account: string;
+  explorer: string;
+  fundingOn: boolean;
+}) {
   const status = STATUS[campaign.status];
   const queued = BigInt(campaign.queued) > 0n;
+  const remaining = BigInt(campaign.budget) - BigInt(campaign.funded);
   return (
     <article className="flex flex-col gap-5 rounded-3xl bg-surface-container-lowest p-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
@@ -61,9 +73,14 @@ export default function CampaignCard({ campaign, account, explorer }: { campaign
         >
           Check it on stellar.expert
         </a>
-        {campaign.status === "funded" && BigInt(campaign.escrowed) > 0n && (
-          <ReclaimButton campaignId={campaign.id} account={account} escrowed={campaign.escrowed} />
-        )}
+        <div className="flex flex-wrap items-start gap-3">
+          {fundingOn && campaign.status !== "closed" && !campaign.readError && remaining > 0n && (
+            <FundButton campaignId={campaign.id} account={account} remaining={remaining.toString()} />
+          )}
+          {campaign.status === "funded" && BigInt(campaign.escrowed) > 0n && (
+            <ReclaimButton campaignId={campaign.id} account={account} escrowed={campaign.escrowed} />
+          )}
+        </div>
       </footer>
     </article>
   );

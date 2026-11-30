@@ -35,6 +35,7 @@
     "escrow:index-run": "tsx scripts/escrow/index-run.ts",
     "partner:sep10-check": "tsx scripts/partner/sep10-check.ts",
     "partner:dashboard-check": "tsx scripts/partner/dashboard-check.ts",
+    "partner:funding-check": "tsx scripts/partner/funding-check.ts",
     "typecheck": "tsc --noEmit",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
