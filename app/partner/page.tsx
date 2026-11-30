@@ -7,6 +7,7 @@ import { explorerUrl } from "@/lib/stellar/config";
 import PartnerSignOut from "@/components/partner/PartnerSignOut";
 import CreateCampaignForm from "@/components/partner/CreateCampaignForm";
 import CampaignCard from "@/components/partner/CampaignCard";
+import { partnerFundingEnabled } from "@/lib/partner/funding";
 
 export const dynamic = "force-dynamic";
 
@@ -48,7 +49,7 @@ export default async function PartnerHome() {
             ) : (
               <section className="flex flex-col gap-4" aria-label="Campaigns">
                 {campaigns.map((c) => (
-                  <CampaignCard key={c.id} campaign={c} account={session.account} explorer={explorer} />
+                  <CampaignCard key={c.id} campaign={c} account={session.account} explorer={explorer} fundingOn={partnerFundingEnabled()} />
                 ))}
               </section>
             )}
