@@ -114,22 +114,30 @@ export async function submitWalletCall(
   method: string,
   server: Pick<rpc.Server, "sendTransaction" | "getTransaction"> = createRpcTransport(rpcUrl(), rpcTimeoutMs()),
 ): Promise<SubmittedCall> {
-  const sent = await server.sendTransaction(tx);
-  if (sent.status === "ERROR" || sent.status === "TRY_AGAIN_LATER") {
+  // Known before sending: if RPC's answer is lost, the transaction may still
+  // land, and the caller must be able to follow it by this hash.
+  const hash = tx.hash().toString("hex");
+  let sent: Awaited<ReturnType<typeof server.sendTransaction>> | null = null;
+  try {
+    sent = await server.sendTransaction(tx);
+  } catch {
+    // Ambiguous: it may have been forwarded. Look for it by hash below.
+  }
+  if (sent && (sent.status === "ERROR" || sent.status === "TRY_AGAIN_LATER")) {
     throw new EscrowError(method, `the network refused the transaction (${sent.errorResult?.result().switch().name ?? sent.status})`, {
-      hash: sent.hash,
+      hash,
     });
   }
   const deadline = Date.now() + SUBMIT_TIMEOUT_SECONDS * 1000;
   while (Date.now() < deadline) {
-    const got = await server.getTransaction(sent.hash);
-    if (got.status === rpc.Api.GetTransactionStatus.SUCCESS) {
-      return { hash: sent.hash, ledger: got.ledger, result: got.returnValue ? scValToNative(got.returnValue) : undefined };
+    const got = await server.getTransaction(hash).catch(() => null);
+    if (got?.status === rpc.Api.GetTransactionStatus.SUCCESS) {
+      return { hash, ledger: got.ledger, result: got.returnValue ? scValToNative(got.returnValue) : undefined };
     }
-    if (got.status === rpc.Api.GetTransactionStatus.FAILED) {
-      throw new EscrowError(method, "the transaction failed on-chain", { hash: sent.hash });
+    if (got?.status === rpc.Api.GetTransactionStatus.FAILED) {
+      throw new EscrowError(method, "the transaction failed on-chain", { hash });
     }
     await new Promise((r) => setTimeout(r, 1_000));
   }
-  throw new WalletCallUnconfirmed(method, sent.hash);
+  throw new WalletCallUnconfirmed(method, hash);
 }
