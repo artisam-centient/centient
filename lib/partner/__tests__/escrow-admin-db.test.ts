@@ -1,8 +1,17 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
 import { Keypair } from "@stellar/stellar-sdk";
 import { prisma, truncateAll } from "@/tests/helpers/db";
 import { createCampaign } from "@/tests/helpers/factories";
 import { ADMIN_MESSAGES, linkCampaign, queueTranche } from "@/lib/partner/escrow-admin";
+import { getAdminSession, type AdminJWTPayload } from "@/lib/admin-auth";
+import { DELETE } from "@/app/api/admin/campaigns/[id]/route";
+
+vi.mock("@/lib/audit", () => ({ auditLog: vi.fn() }));
+vi.mock("@/lib/admin-auth", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/admin-auth")>();
+  return { ...actual, getAdminSession: vi.fn() };
+});
 
 // #253 (Codex on #298): a tranche can't be queued for a partner campaign that
 // isn't linked to the Centient campaign it funds. A release credits the linked
@@ -34,5 +43,29 @@ describe("queueTranche needs a linked campaign", () => {
     expect(await linkCampaign(a.id, campaign.id)).toEqual({ ok: true });
     expect((await linkCampaign(b.id, campaign.id)).ok).toBe(false);
     expect((await linkCampaign(a.id, "no-such-campaign")).ok).toBe(false);
+  });
+
+  it("keeps a link once set: the same campaign again is fine, another is refused", async () => {
+    const a = await partnerCampaign();
+    const first = await createCampaign();
+    const second = await createCampaign({ adminUserId: first.adminUserId });
+    expect(await linkCampaign(a.id, first.id)).toEqual({ ok: true });
+    expect(await linkCampaign(a.id, first.id)).toEqual({ ok: true });
+    expect(await linkCampaign(a.id, second.id)).toMatchObject({ ok: false, reason: "link_is_permanent" });
+    expect((await prisma.partnerCampaign.findUniqueOrThrow({ where: { id: a.id } })).campaignId).toBe(first.id);
+  });
+
+  it("an escrow-funded Centient campaign can't be deleted", async () => {
+    const a = await partnerCampaign();
+    const campaign = await createCampaign();
+    await linkCampaign(a.id, campaign.id);
+    const admin = await prisma.adminUser.findUniqueOrThrow({ where: { id: campaign.adminUserId } });
+    vi.mocked(getAdminSession).mockResolvedValue({ sub: admin.id, email: admin.email, role: "SUPER_ADMIN", companyName: null } as AdminJWTPayload);
+    const res = await DELETE(new NextRequest(`http://localhost/api/admin/campaigns/${campaign.id}`, { method: "DELETE" }), {
+      params: Promise.resolve({ id: campaign.id }),
+    });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: "escrow_funded", partnerCampaignId: a.id });
+    expect(await prisma.campaign.count({ where: { id: campaign.id } })).toBe(1);
   });
 });

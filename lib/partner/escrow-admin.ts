@@ -21,7 +21,8 @@ export type AdminRefusal =
   | "nothing_to_refund"
   | "campaign_not_found"
   | "already_linked"
-  | "not_linked";
+  | "not_linked"
+  | "link_is_permanent";
 
 export const ADMIN_MESSAGES: Record<AdminRefusal, string> = {
   not_found: "No partner campaign with this id.",
@@ -35,6 +36,8 @@ export const ADMIN_MESSAGES: Record<AdminRefusal, string> = {
     "Nothing to refund: the campaign holds no unreleased USDC. Nothing was signed or sent.",
   campaign_not_found: "No Centient campaign with this id.",
   already_linked: "That Centient campaign is already funded by another partner campaign.",
+  link_is_permanent:
+    "This partner campaign already funds another Centient campaign. The link can't change: its releases and its payout limit follow it.",
   not_linked:
     "Link this partner campaign to the Centient campaign it funds first. A tranche released while unlinked would credit no campaign.",
 };
@@ -109,6 +112,13 @@ export async function refundEscrow(id: string, deps?: AdminCallDeps): Promise<Ad
 export async function linkCampaign(id: string, campaignId: string): Promise<{ ok: true } | { ok: false; reason: AdminRefusal; message: string }> {
   const row = await prisma.partnerCampaign.findUnique({ where: { id }, select: { id: true, campaignId: true } });
   if (!row) return { ok: false, reason: "not_found", message: ADMIN_MESSAGES.not_found };
+  // A link is set once: a queued tranche's credit and the co-signer's payout
+  // limit both follow it, so moving it would split a campaign's money.
+  if (row.campaignId) {
+    return row.campaignId === campaignId
+      ? { ok: true }
+      : { ok: false, reason: "link_is_permanent", message: ADMIN_MESSAGES.link_is_permanent };
+  }
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { id: true, partnerCampaign: { select: { id: true } } } });
   if (!campaign) return { ok: false, reason: "campaign_not_found", message: ADMIN_MESSAGES.campaign_not_found };
   if (campaign.partnerCampaign && campaign.partnerCampaign.id !== id) {
