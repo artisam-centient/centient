@@ -153,10 +153,12 @@ export const MONEY_SIGNER_PUBLIC_ENV_VARS = [
 ] as const;
 
 /** The partner-facing signing keys (#245): SEP-10 challenges and SEP-7 request URIs. */
-export const PARTNER_SIGNING_SECRET_ENV_VARS = ["SEP10_SIGNING_SECRET", "SEP7_SIGNING_SECRET"] as const;
+export const PARTNER_SIGNING_SECRET_ENV_VARS = ["SEP10_SIGNING_SECRET", "SEP7_SIGNING_SECRET", "ESCROW_UPKEEP_SECRET"] as const;
 
 /**
- * Refuse a SEP-10 or SEP-7 signing key that is also a payout or reserve signer
+ * Refuse a SEP-10 or SEP-7 signing key, or the escrow upkeep key (#263, which
+ * only pays fees for TTL extensions and `execute_release`), that is also a
+ * payout or reserve signer
  * (SOW §3.6). Those keys sign challenges and request URIs on a public endpoint,
  * all day; a payout key must never be the one doing it. Called at startup
  * (instrumentation.ts), so a deployment configured this way doesn't come up,
@@ -179,7 +181,7 @@ export function assertPartnerKeysNotPayoutSigners(env: CustodyEnvironment = proc
     const signer = money.get(publicKeyOf(secret, name));
     if (signer) {
       throw new Error(
-        `${name} is the same key as ${signer}, which signs for Centient's money. The partner sign-in and request-signing keys must be their own keys, never a payout or reserve signer (SOW §3.6). Generate a fresh key for ${name}.`,
+        `${name} is the same key as ${signer}, which signs for Centient's money. The partner sign-in, request-signing and escrow upkeep keys must be their own keys, never a payout or reserve signer (SOW §3.6). Generate a fresh key for ${name}.`,
       );
     }
   }
