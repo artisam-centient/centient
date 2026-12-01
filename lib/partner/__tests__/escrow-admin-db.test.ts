@@ -55,6 +55,43 @@ describe("queueTranche needs a linked campaign", () => {
     expect((await prisma.partnerCampaign.findUniqueOrThrow({ where: { id: a.id } })).campaignId).toBe(first.id);
   });
 
+  it("two links racing for one partner campaign: exactly one wins", async () => {
+    const a = await partnerCampaign();
+    const first = await createCampaign();
+    const second = await createCampaign({ adminUserId: first.adminUserId });
+    const results = await Promise.all([linkCampaign(a.id, first.id), linkCampaign(a.id, second.id)]);
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    expect(results.filter((r) => !r.ok)).toEqual([expect.objectContaining({ reason: "link_is_permanent" })]);
+    const winner = (await prisma.partnerCampaign.findUniqueOrThrow({ where: { id: a.id } })).campaignId;
+    expect([first.id, second.id]).toContain(winner);
+  });
+
+  it("a link and a delete racing on one campaign: never a deleted campaign with a lost link", async () => {
+    for (let i = 0; i < 5; i++) {
+      const a = await partnerCampaign();
+      const campaign = await createCampaign({ adminUserId: (await prisma.adminUser.findFirst())?.id });
+      const admin = await prisma.adminUser.findUniqueOrThrow({ where: { id: campaign.adminUserId } });
+      vi.mocked(getAdminSession).mockResolvedValue({ sub: admin.id, email: admin.email, role: "SUPER_ADMIN", companyName: null } as AdminJWTPayload);
+      const [link, del] = await Promise.all([
+        linkCampaign(a.id, campaign.id),
+        DELETE(new NextRequest(`http://localhost/api/admin/campaigns/${campaign.id}`, { method: "DELETE" }), { params: Promise.resolve({ id: campaign.id }) }),
+      ]);
+      const exists = (await prisma.campaign.count({ where: { id: campaign.id } })) === 1;
+      const row = await prisma.partnerCampaign.findUniqueOrThrow({ where: { id: a.id } });
+      if (link.ok) {
+        // The link won: the campaign survives and keeps it.
+        expect(exists).toBe(true);
+        expect(row.campaignId).toBe(campaign.id);
+        expect(del.status).toBe(409);
+      } else {
+        // The delete won: the link was refused, nothing points at a deleted campaign.
+        expect(exists).toBe(false);
+        expect(del.status).toBe(204);
+        expect(row.campaignId).toBeNull();
+      }
+    }
+  });
+
   it("an escrow-funded Centient campaign can't be deleted", async () => {
     const a = await partnerCampaign();
     const campaign = await createCampaign();

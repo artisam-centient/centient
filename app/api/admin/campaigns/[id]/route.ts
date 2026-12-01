@@ -240,14 +240,17 @@ export async function DELETE(
   // #253: an escrowed partner campaign's released tranches credit this
   // campaign when they are indexed. Deleting it would leave a release with
   // nowhere to land, so a campaign escrow funds can't be deleted.
-  const escrow = await prisma.partnerCampaign.findUnique({ where: { campaignId: id }, select: { id: true } });
+  // The check and the delete hold the campaign row's lock, which linking
+  // takes too (lib/partner/escrow-admin), so a link can't land in between.
+  const escrow = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "campaigns" WHERE "id" = ${id} FOR UPDATE`;
+    const linked = await tx.partnerCampaign.findUnique({ where: { campaignId: id }, select: { id: true } });
+    if (!linked) await tx.campaign.delete({ where: { id } });
+    return linked;
+  });
   if (escrow) {
     return NextResponse.json({ error: "escrow_funded", partnerCampaignId: escrow.id }, { status: 409 });
   }
-
-  await prisma.campaign.delete({
-    where: { id },
-  });
 
   auditLog({
     adminUserId: session.sub,

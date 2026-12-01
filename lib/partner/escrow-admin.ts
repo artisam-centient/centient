@@ -108,22 +108,30 @@ export async function refundEscrow(id: string, deps?: AdminCallDeps): Promise<Ad
   return run({ method: "refund", campaign: id }, row.contractId, deps);
 }
 
-/** Link partner campaign `id` to the Centient campaign its released tranches fund. */
+/**
+ * Link partner campaign `id` to the Centient campaign its released tranches
+ * fund. Set once: the claim only succeeds while the link is still empty, and
+ * it holds the campaign row's lock, which the campaign DELETE route takes too,
+ * so neither a competing link nor a delete can slip in between.
+ */
 export async function linkCampaign(id: string, campaignId: string): Promise<{ ok: true } | { ok: false; reason: AdminRefusal; message: string }> {
-  const row = await prisma.partnerCampaign.findUnique({ where: { id }, select: { id: true, campaignId: true } });
-  if (!row) return { ok: false, reason: "not_found", message: ADMIN_MESSAGES.not_found };
-  // A link is set once: a queued tranche's credit and the co-signer's payout
-  // limit both follow it, so moving it would split a campaign's money.
-  if (row.campaignId) {
-    return row.campaignId === campaignId
-      ? { ok: true }
-      : { ok: false, reason: "link_is_permanent", message: ADMIN_MESSAGES.link_is_permanent };
+  const fail = (reason: AdminRefusal) => ({ ok: false as const, reason, message: ADMIN_MESSAGES[reason] });
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "campaigns" WHERE "id" = ${campaignId} FOR UPDATE`;
+      const row = await tx.partnerCampaign.findUnique({ where: { id }, select: { campaignId: true } });
+      if (!row) return fail("not_found");
+      if (row.campaignId) return row.campaignId === campaignId ? { ok: true as const } : fail("link_is_permanent");
+      if (locked.length === 0) return fail("campaign_not_found");
+      const claimed = await tx.partnerCampaign.updateMany({ where: { id, campaignId: null }, data: { campaignId } });
+      if (claimed.count === 1) return { ok: true as const };
+      // Another link won between the read and the claim.
+      const now = await tx.partnerCampaign.findUnique({ where: { id }, select: { campaignId: true } });
+      return now?.campaignId === campaignId ? { ok: true as const } : fail("link_is_permanent");
+    });
+  } catch (error) {
+    // campaignId is unique: another partner campaign already funds it.
+    if ((error as { code?: string }).code === "P2002") return fail("already_linked");
+    throw error;
   }
-  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { id: true, partnerCampaign: { select: { id: true } } } });
-  if (!campaign) return { ok: false, reason: "campaign_not_found", message: ADMIN_MESSAGES.campaign_not_found };
-  if (campaign.partnerCampaign && campaign.partnerCampaign.id !== id) {
-    return { ok: false, reason: "already_linked", message: ADMIN_MESSAGES.already_linked };
-  }
-  await prisma.partnerCampaign.update({ where: { id }, data: { campaignId } });
-  return { ok: true };
 }
