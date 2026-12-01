@@ -185,7 +185,8 @@ It lands in the payout account, which pays contributors.
 
 1. **Link the campaign.** In **Admin → Escrow**, give the partner campaign the
    id of the Centient campaign its tranches fund (`POST /api/admin/escrow/<id>/link`).
-   Until it is linked a release still executes, but credits no Centient campaign.
+   Queueing is refused until it is linked: the release credits the linked
+   campaign once, when it is indexed, and a link made later can't backfill it.
 2. **Queue.** Enter the tranche in USDC and press **Queue tranche**
    (`POST /api/admin/escrow/<id>/queue` with `{ "amount": "1.5" }`, SUPER_ADMIN).
    The app builds `queue_release(campaign, amount)` with the payout account as

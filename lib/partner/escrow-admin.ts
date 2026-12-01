@@ -20,7 +20,8 @@ export type AdminRefusal =
   | "invalid_amount"
   | "nothing_to_refund"
   | "campaign_not_found"
-  | "already_linked";
+  | "already_linked"
+  | "not_linked";
 
 export const ADMIN_MESSAGES: Record<AdminRefusal, string> = {
   not_found: "No partner campaign with this id.",
@@ -34,6 +35,8 @@ export const ADMIN_MESSAGES: Record<AdminRefusal, string> = {
     "Nothing to refund: the campaign holds no unreleased USDC. Nothing was signed or sent.",
   campaign_not_found: "No Centient campaign with this id.",
   already_linked: "That Centient campaign is already funded by another partner campaign.",
+  not_linked:
+    "Link this partner campaign to the Centient campaign it funds first. A tranche released while unlinked would credit no campaign.",
 };
 
 export type AdminResult =
@@ -46,9 +49,9 @@ function refuse(reason: AdminRefusal): AdminResult {
   return { ok: false, reason, message: ADMIN_MESSAGES[reason] };
 }
 
-async function chainFor(id: string) {
+async function chainFor(id: string, needsLink = false) {
   const row = await prisma.partnerCampaign.findUnique({ where: { id } });
-  if (!row) return { row: null, chain: null };
+  if (!row || (needsLink && !row.campaignId)) return { row, chain: null };
   const chain = await readCampaign(id, createEscrowClient({ env: { ...process.env, ESCROW_CONTRACT_ID: row.contractId } }));
   return { row, chain };
 }
@@ -74,8 +77,11 @@ async function run(
 /** #253: queue `amountUnits` from partner campaign `id` for release in 24 h. */
 export async function queueTranche(id: string, amountUnits: bigint, deps?: AdminCallDeps): Promise<AdminResult> {
   if (amountUnits <= 0n) return refuse("invalid_amount");
-  const { row, chain } = await chainFor(id);
+  const { row, chain } = await chainFor(id, true);
   if (!row) return refuse("not_found");
+  // The release credits the linked campaign once, when it is indexed; a link
+  // made afterwards can't backfill it.
+  if (!row.campaignId) return refuse("not_linked");
   if (!chain) return refuse("never_funded");
   if (chain.closed) return refuse("closed");
   if (BigInt(chain.queued) > 0n) return refuse("release_pending");

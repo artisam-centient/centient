@@ -51,7 +51,7 @@ export default function EscrowActions({
   return (
     <div className="mt-4 space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        {status === "funded" && !hasQueued && (
+        {status === "funded" && !hasQueued && linked && (
           <form
             className="flex items-center gap-2"
             onSubmit={(e) => {
