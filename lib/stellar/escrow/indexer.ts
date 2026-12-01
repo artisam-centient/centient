@@ -19,6 +19,7 @@ import { rpc, scValToNative, type xdr } from "@stellar/stellar-sdk";
 import prisma from "@/lib/prisma";
 import { Prisma } from "@/app/generated/prisma/client";
 import { sendDedupedDiscordAlert } from "@/lib/health-alert";
+import { emitFundedWorkAvailable } from "@/lib/email-queue";
 
 export const ESCROW_EVENT_KINDS = [
   "funded",
@@ -85,8 +86,37 @@ export function decodeEscrowEvent(event: rpc.Api.EventResponse, contractId: stri
 
 type Tx = Prisma.TransactionClient;
 
+/** A release that funded a Centient campaign, for the new-work notice after commit. */
+interface FundedRelease {
+  campaignId: string;
+  txHash: string;
+  at: Date;
+}
+
+/**
+ * #253: a released tranche lands in the payout account, and the Centient
+ * campaign it funds gets the same amount on its balance, so contributors can
+ * be paid from it. Same transaction as the event's first insert: once only.
+ */
+async function creditRelease(tx: Tx, e: DecodedEscrowEvent, amount: bigint): Promise<FundedRelease | null> {
+  const link = await tx.partnerCampaign.findFirst({
+    where: { id: e.campaign, contractId: e.contractId },
+    select: { campaignId: true },
+  });
+  if (!link?.campaignId || amount <= 0n) return null;
+  await tx.campaignBalance.upsert({
+    where: { campaignId: link.campaignId },
+    create: { campaignId: link.campaignId, balanceUnits: amount },
+    update: { balanceUnits: { increment: amount } },
+  });
+  await tx.balanceLedger.create({
+    data: { campaignId: link.campaignId, type: "DEPOSIT", amountUnits: amount, note: `escrow tranche released ${e.txHash}` },
+  });
+  return { campaignId: link.campaignId, txHash: e.txHash, at: e.ledgerClosedAt };
+}
+
 /** Record one event; credit its campaign only if this is the event's first insert. */
-async function recordOnce(tx: Tx, e: DecodedEscrowEvent): Promise<boolean> {
+async function recordOnce(tx: Tx, e: DecodedEscrowEvent, funded: FundedRelease[] = []): Promise<boolean> {
   const inserted = await tx.escrowEvent.createMany({
     data: [
       {
@@ -134,7 +164,33 @@ async function recordOnce(tx: Tx, e: DecodedEscrowEvent): Promise<boolean> {
     },
     update,
   });
+  if (e.kind === "released") {
+    const release = await creditRelease(tx, e, amount);
+    if (release) funded.push(release);
+  }
   return true;
+}
+
+/**
+ * The new-work notice for each release that funded a campaign (#260's queue,
+ * source `tranche_release`, keyed on the tx hash so it's sent once). Email
+ * never fails the indexer.
+ */
+async function announceReleases(releases: FundedRelease[]): Promise<void> {
+  for (const r of releases) {
+    try {
+      const taskCount = await prisma.task.count({ where: { campaignId: r.campaignId, disabled: false } });
+      await emitFundedWorkAvailable({
+        campaignId: r.campaignId,
+        source: "tranche_release",
+        sourceId: r.txHash,
+        taskCount,
+        occurredAt: r.at.toISOString(),
+      });
+    } catch (error) {
+      Sentry.captureException(error, { extra: { campaignId: r.campaignId, txHash: r.txHash } });
+    }
+  }
 }
 
 /** The slice of the RPC client the indexer uses. */
@@ -258,9 +314,11 @@ export async function indexEscrowEvents(options: {
     const covered = full ? (response.events.at(-1)?.ledger ?? from) : response.latestLedger;
     const lag = Math.max(0, response.latestLedger - covered);
 
+    const funded: FundedRelease[] = [];
     const recorded = await prisma.$transaction(async (tx) => {
+      funded.length = 0;
       let n = 0;
-      for (const e of decoded) if (await recordOnce(tx, e)) n += 1;
+      for (const e of decoded) if (await recordOnce(tx, e, funded)) n += 1;
       await tx.escrowIndexCursor.update({
         where: { contractId },
         data: {
@@ -273,6 +331,7 @@ export async function indexEscrowEvents(options: {
       });
       return n;
     });
+    await announceReleases(funded);
 
     cursor = response.cursor;
     report.pages += 1;
