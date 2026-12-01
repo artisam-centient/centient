@@ -14,6 +14,8 @@ async function post(path: string, body?: unknown): Promise<Outcome> {
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = (await res.json().catch(() => ({}))) as { message?: string; error?: string; hash?: string; noop?: boolean };
+  // 202: sent, not confirmed yet. It may still land; never report it as done.
+  if (res.status === 202) return { kind: "error", text: data.message ?? "Sent, not confirmed yet. Check the hash before trying again.", hash: data.hash };
   if (res.ok && data.noop) return { kind: "ok", text: data.message ?? "Nothing to do." };
   if (res.ok) return { kind: "ok", text: "Confirmed on testnet.", hash: data.hash };
   return { kind: "error", text: data.message ?? data.error ?? `Failed (${res.status})`, hash: data.hash };

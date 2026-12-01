@@ -237,6 +237,14 @@ export async function DELETE(
     );
   }
 
+  // #253: an escrowed partner campaign's released tranches credit this
+  // campaign when they are indexed. Deleting it would leave a release with
+  // nowhere to land, so a campaign escrow funds can't be deleted.
+  const escrow = await prisma.partnerCampaign.findUnique({ where: { campaignId: id }, select: { id: true } });
+  if (escrow) {
+    return NextResponse.json({ error: "escrow_funded", partnerCampaignId: escrow.id }, { status: 409 });
+  }
+
   await prisma.campaign.delete({
     where: { id },
   });
