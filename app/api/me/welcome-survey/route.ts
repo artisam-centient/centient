@@ -22,6 +22,10 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ error: "invalid_body" }, { status: 400 });
   }
+  // Valid JSON can still be null, an array or a scalar.
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ error: "invalid_body" }, { status: 400 });
+  }
 
   if (body.skip === true) return save(userId!, { welcomeSurveyAt: new Date() });
 

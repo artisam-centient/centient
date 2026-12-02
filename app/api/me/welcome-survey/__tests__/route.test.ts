@@ -41,6 +41,13 @@ describe("POST /api/me/welcome-survey", () => {
     expect(await res.json()).toEqual({ error: "invalid_body" });
   });
 
+  it.each([["null", "null"], ["an array", "[]"], ["a number", "5"]])("returns 400 for a JSON body that is %s", async (_label, raw) => {
+    vi.mocked(getLabelerSession).mockResolvedValue(SOME_SESSION);
+    const res = await POST(makeReq(raw));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "invalid_body" });
+  });
+
   it.each([
     ["a blank name", { ...ANSWERS, name: "   " }],
     ["no referral", { ...ANSWERS, referredBy: undefined }],
