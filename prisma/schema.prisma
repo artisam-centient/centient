@@ -34,6 +34,13 @@ model User {
   gender               String?
   ageRange             String?
   onboardingCompleted  Boolean  @default(false)
+  // Welcome survey (#302): asked once after onboarding. Private to admins and
+  // never shown on the weekly board; surveyName is not the board displayName.
+  surveyName           String?
+  referredBy           String?
+  firstTimeStellar     Boolean?
+  firstTimeBlockchain  Boolean?
+  welcomeSurveyAt      DateTime?
   lastSubmissionAt     DateTime?
   // XP loop (#201, ADR-0010). XP is never money. lastGoalDay is a Manila day key.
   xp                   Int      @default(0)

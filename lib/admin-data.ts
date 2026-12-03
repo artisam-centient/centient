@@ -346,6 +346,8 @@ export interface UserProfile {
   gender: string | null;
   ageRange: string | null;
   onboardingCompleted: boolean;
+  /** #302: the welcome survey, or null while it is still pending. A skip has a null name. */
+  welcomeSurvey: WelcomeSurveyAnswers | null;
   payoutTotals: {
     pending: number;
     sent: number;
@@ -371,6 +373,14 @@ export interface UserProfile {
     maxDuplicateCount: number;
     mostCommonReason: string | null;
   };
+}
+
+export interface WelcomeSurveyAnswers {
+  name: string | null;
+  referredBy: string | null;
+  firstTimeStellar: boolean | null;
+  firstTimeBlockchain: boolean | null;
+  answeredAt: Date;
 }
 
 export async function getUserProfile(walletAddress: string): Promise<UserProfile | null> {
@@ -423,6 +433,15 @@ export async function getUserProfile(walletAddress: string): Promise<UserProfile
     gender: u.gender,
     ageRange: u.ageRange,
     onboardingCompleted: u.onboardingCompleted,
+    welcomeSurvey: u.welcomeSurveyAt
+      ? {
+          name: u.surveyName,
+          referredBy: u.referredBy,
+          firstTimeStellar: u.firstTimeStellar,
+          firstTimeBlockchain: u.firstTimeBlockchain,
+          answeredAt: u.welcomeSurveyAt,
+        }
+      : null,
     payoutTotals,
     recentSubmissions: recent.map((s) => ({
       id: s.id,
