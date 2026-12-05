@@ -65,17 +65,17 @@ describe("GET /api/me", () => {
     expect((await (await GET(makeReq(token))).json()).welcomeSurveyPending).toBe(false);
   });
 
-  it("reports the review as pending only after an answered survey and until reviewed", async () => {
+  it("reports the review as pending once the survey closes (answered or skipped) and until reviewed", async () => {
     const user = await createUser();
     const token = await signLabelerJWT(user.id);
     const pending = async () => (await (await GET(makeReq(token))).json()).reviewPending;
     expect(await pending()).toBe(false);
 
-    // A skipped survey doesn't open the review.
-    await prisma.user.update({ where: { id: user.id }, data: { onboardingCompleted: true, welcomeSurveyAt: new Date() } });
+    await prisma.user.update({ where: { id: user.id }, data: { onboardingCompleted: true } });
     expect(await pending()).toBe(false);
 
-    await prisma.user.update({ where: { id: user.id }, data: { surveyName: "Ana Reyes" } });
+    // A skipped survey (no name) opens the review too.
+    await prisma.user.update({ where: { id: user.id }, data: { welcomeSurveyAt: new Date() } });
     expect(await pending()).toBe(true);
 
     await prisma.user.update({ where: { id: user.id }, data: { reviewAt: new Date() } });

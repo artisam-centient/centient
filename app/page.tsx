@@ -997,8 +997,8 @@ export default function Home() {
         <WelcomeSurvey
           onDone={(skipped) => {
             setWelcomeSurveyPending(false);
-            // The review follows an answered survey straight away; a skip ends it.
-            if (!skipped) setReviewPending(true);
+            // The review follows the survey straight away, answered or skipped.
+            setReviewPending(true);
             track(skipped ? "welcome_survey_skipped" : "welcome_survey_completed");
           }}
         />
