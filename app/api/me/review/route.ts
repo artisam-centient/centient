@@ -6,7 +6,7 @@ const REVIEW_TEXT_MAX = 500;
 
 /**
  * The welcome review: a 1–5 rating and an optional comment, asked once, right
- * after the welcome survey (#302) is answered. It can be skipped; a skip is
+ * after the welcome survey (#302) closes, answered or skipped. It can be skipped; a skip is
  * recorded (reviewAt with no rating) so it is asked only once either way.
  */
 export async function POST(req: NextRequest) {
@@ -44,11 +44,11 @@ export async function POST(req: NextRequest) {
   return save(userId!, { reviewRating: rating, reviewText: text || null, reviewAt: new Date() });
 }
 
-// Asked only after an answered survey, and only the first answer (or skip)
+// Asked only once the survey has closed, and only the first answer (or skip)
 // counts: the write is conditional, so two tabs can't overwrite each other.
 async function save(userId: string, data: { reviewRating?: number; reviewText?: string | null; reviewAt: Date }) {
   const saved = await prisma.user.updateMany({
-    where: { id: userId, reviewAt: null, welcomeSurveyAt: { not: null }, surveyName: { not: null } },
+    where: { id: userId, reviewAt: null, welcomeSurveyAt: { not: null } },
     data,
   });
   if (saved.count === 0) {
