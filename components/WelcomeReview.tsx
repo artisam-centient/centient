@@ -12,8 +12,8 @@ const TEXT_MAX = 500;
 const RATING_WORDS = ["", "Poor", "Fair", "Okay", "Good", "Great"];
 
 /**
- * The welcome review: it opens right after the welcome survey (#302) is
- * answered. A 1–5 rating and an optional comment, asked once either way.
+ * The welcome review: it opens right after the welcome survey (#302) closes,
+ * answered or skipped. A 1–5 rating and an optional comment, asked once either way.
  */
 export default function WelcomeReview({ onDone }: WelcomeReviewProps) {
   const ids = useId();

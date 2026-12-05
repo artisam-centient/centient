@@ -41,7 +41,7 @@ model User {
   firstTimeStellar     Boolean?
   firstTimeBlockchain  Boolean?
   welcomeSurveyAt      DateTime?
-  // Welcome review: the step after an answered welcome survey. Asked once;
+  // Welcome review: the step after the welcome survey, answered or skipped. Asked once;
   // reviewAt with no rating is a skip. reviewSynthetic marks reviews written by
   // automated test accounts, kept out of review counts and averages.
   reviewRating         Int?

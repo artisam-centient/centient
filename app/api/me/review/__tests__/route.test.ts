@@ -66,16 +66,16 @@ describe("POST /api/me/review", () => {
     expect((await POST(makeReq({ rating: 4, text: 12 }))).status).toBe(400);
   });
 
-  it("is closed until the welcome survey is answered", async () => {
+  it("is closed until the welcome survey closes, then open even after a skipped survey", async () => {
     const user = await createUser();
     vi.mocked(getLabelerSession).mockResolvedValue(user.id);
     const res = await POST(makeReq({ rating: 5 }));
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: "review_not_open" });
 
-    // A skipped survey (no name) doesn't open it either.
+    // A skipped survey (no name) still opens it.
     await prisma.user.update({ where: { id: user.id }, data: { welcomeSurveyAt: new Date() } });
-    expect((await POST(makeReq({ rating: 5 }))).status).toBe(409);
+    expect((await POST(makeReq({ rating: 5 }))).status).toBe(200);
   });
 
   it("saves the review once, trimming the comment", async () => {
