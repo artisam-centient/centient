@@ -41,6 +41,13 @@ model User {
   firstTimeStellar     Boolean?
   firstTimeBlockchain  Boolean?
   welcomeSurveyAt      DateTime?
+  // Welcome review: the step after an answered welcome survey. Asked once;
+  // reviewAt with no rating is a skip. reviewSynthetic marks reviews written by
+  // automated test accounts, kept out of review counts and averages.
+  reviewRating         Int?
+  reviewText           String?
+  reviewAt             DateTime?
+  reviewSynthetic      Boolean  @default(false)
   lastSubmissionAt     DateTime?
   // XP loop (#201, ADR-0010). XP is never money. lastGoalDay is a Manila day key.
   xp                   Int      @default(0)
