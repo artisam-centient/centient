@@ -62,22 +62,24 @@ describe("quality report (#259)", () => {
     await answer(t2.id, "B", { tier: 1 });
     await answer(t3.id, "A");
     await answer(t2.id, "A", { status: "skipped" }); // blocked: excluded from agreement
+    await answer(t2.id, "A", { status: "pending" }); // not settled: excluded from agreement
+    await answer(t1.id, "B", { status: "failed" }); // not settled: excluded from agreement
     await answer(g.id, "A", { gold: true, passed: true, status: "skipped" });
     await answer(g.id, "B", { gold: true, passed: false, status: "skipped" });
 
     const { report } = await (await GET(req(), p(c.id))).json();
-    expect(report.totalJudgments).toBe(7);
+    expect(report.totalJudgments).toBe(9);
     expect(report.blockedJudgments).toBe(1);
-    expect(report.blockedShare).toBeCloseTo(1 / 7);
+    expect(report.blockedShare).toBeCloseTo(1 / 9);
     const judgments = Object.fromEntries(report.tierMix.map((t: { tier: string; judgments: number }) => [t.tier, t.judgments]));
-    expect(Object.values(judgments).reduce((a: number, b) => a + (b as number), 0)).toBe(7);
+    expect(Object.values(judgments).reduce((a: number, b) => a + (b as number), 0)).toBe(9);
     expect(judgments.unknown).toBe(1);
     expect(report.agreement).toEqual({ tasks: 2, judgments: 5, meanAgreement: (2 / 3 + 1) / 2, unanimousTasks: 1 });
     expect(report.goldChecks).toEqual({ answered: 2, passed: 1, passRate: 0.5 });
 
     const csv = await (await GET(req("?format=csv"), p(c.id))).text();
     expect(csv).toMatch(/^metric,value\n/);
-    expect(csv).toContain("total_judgments,7\n");
+    expect(csv).toContain("total_judgments,9\n");
     expect(csv).toContain("agreement_mean,0.8333\n");
   });
 

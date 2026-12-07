@@ -3,6 +3,7 @@
 // (docs/quality-report.md), so it reconciles by running the same query.
 import prisma from "@/lib/prisma";
 import { labelerTierName } from "@/lib/gamification/tiers";
+import { SETTLED_STATUSES } from "@/lib/constants";
 
 export interface QualityReport {
   campaignId: string;
@@ -14,7 +15,7 @@ export interface QualityReport {
   blockedShare: number | null;
   /** Judgments per contributor tier at answer time; `unknown` before tiers existed (#202). */
   tierMix: { tier: string; judgments: number; share: number }[];
-  /** Mean per-task majority agreement over tasks with at least 2 counted judgments. */
+  /** Mean per-task majority agreement over tasks with at least 2 settled judgments (sent, confirmed, accrued). */
   agreement: { tasks: number; judgments: number; meanAgreement: number | null; unanimousTasks: number };
   /** Gold checks answered in this campaign and how many passed. */
   goldChecks: { answered: number; passed: number; passRate: number | null };
@@ -39,14 +40,16 @@ export async function buildQualityReport(campaignId: string, now = new Date()): 
     GROUP BY s."labelerTier" ORDER BY s."labelerTier" NULLS LAST
   `;
 
-  // Q3: per-task majority agreement over counted (not blocked) judgments.
+  // Q3: per-task majority agreement over settled judgments: the statuses
+  // computeIAA and the payout worker count (SETTLED_STATUSES), so a blocked,
+  // pending or failed judgment never sways it.
   const [agree] = await prisma.$queryRaw<{ tasks: bigint; judgments: bigint; mean: number | null; unanimous: bigint }[]>`
     WITH per_task AS (
       SELECT s."taskId",
              COUNT(*) FILTER (WHERE s."choice" = 'A') AS a,
              COUNT(*) FILTER (WHERE s."choice" = 'B') AS b
       FROM "submissions" s JOIN "tasks" t ON t."id" = s."taskId"
-      WHERE t."campaignId" = ${campaignId} AND s."isGoldCheck" = false AND s."payoutStatus" <> 'skipped'
+      WHERE t."campaignId" = ${campaignId} AND s."isGoldCheck" = false AND s."payoutStatus" = ANY(${[...SETTLED_STATUSES]})
       GROUP BY s."taskId"
     )
     SELECT COUNT(*) AS tasks,

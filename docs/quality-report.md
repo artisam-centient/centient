@@ -14,7 +14,7 @@ Run the same query against the database and you get the same number.
 | `total_judgments` | Non-gold judgments in the campaign. |
 | `blocked_judgments`, `blocked_share` | Judgments the quality guard accepted but blocked from payout (payout status `skipped`, for example the same-side bias guard), and their share of the total. |
 | `tier_judgments:<tier>`, `tier_share:<tier>` | Judgments per contributor tier at answer time. `unknown` means the judgment was answered before tiers were recorded (#202). |
-| `agreement_mean` | Mean per-task majority agreement: for each task with at least 2 counted judgments, the larger of the A and B counts divided by both together, then averaged over those tasks. 1 means everyone agreed, 0.5 an even split. |
+| `agreement_mean` | Mean per-task majority agreement: for each task with at least 2 settled judgments (payout status `sent`, `confirmed` or `accrued`, the set `computeIAA` counts), the larger of the A and B counts divided by both together, then averaged over those tasks. 1 means everyone agreed, 0.5 an even split. |
 | `agreement_tasks`, `agreement_judgments`, `agreement_unanimous_tasks` | How many tasks and judgments that mean covers, and how many of those tasks were unanimous. |
 | `gold_checks_answered`, `gold_checks_passed`, `gold_pass_rate` | Gold checks answered in this campaign and how many matched the known answer. |
 
@@ -31,8 +31,10 @@ to be resolved first.
 Kappa-style statistics need each contributor to rate many of the same items,
 which these campaigns don't guarantee.
 
-Blocked judgments are left out because the guard already judged them
-unreliable. Gold checks are reported separately as the quality check against a
+It counts the same settled judgments as `computeIAA`, so it agrees with the
+stored task scores. Blocked, pending and failed judgments are left out: the
+guard already judged blocked ones unreliable, and a pending payout may still
+fail. Gold checks are reported separately as the quality check against a
 known answer.
 
 ## Queries
@@ -50,13 +52,14 @@ FROM "submissions" s JOIN "tasks" t ON t."id" = s."taskId"
 WHERE t."campaignId" = :campaign AND s."isGoldCheck" = false
 GROUP BY s."labelerTier" ORDER BY s."labelerTier" NULLS LAST;
 
--- Q3 per-task majority agreement over counted judgments
+-- Q3 per-task majority agreement over settled judgments
 WITH per_task AS (
   SELECT s."taskId",
          COUNT(*) FILTER (WHERE s."choice" = 'A') AS a,
          COUNT(*) FILTER (WHERE s."choice" = 'B') AS b
   FROM "submissions" s JOIN "tasks" t ON t."id" = s."taskId"
-  WHERE t."campaignId" = :campaign AND s."isGoldCheck" = false AND s."payoutStatus" <> 'skipped'
+  WHERE t."campaignId" = :campaign AND s."isGoldCheck" = false
+    AND s."payoutStatus" IN ('sent', 'confirmed', 'accrued')
   GROUP BY s."taskId"
 )
 SELECT COUNT(*) AS tasks,
