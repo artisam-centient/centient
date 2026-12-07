@@ -92,6 +92,15 @@ describe("buildExport", () => {
     expect(csv.endsWith("\n")).toBe(true);
   });
 
+  it("neutralizes formula-leading CSV cells, leaving the JSONL text as written", () => {
+    const built = buildExport([judgment(1, { reason: "=HYPERLINK(\"http://x\")", prompt: "-1+2", category: "@cmd" })], EXPLORER);
+    const line = built.csv.split("\n")[1];
+    expect(line).toContain(`"'=HYPERLINK(""http://x"")"`);
+    expect(line).toContain(",'-1+2,");
+    expect(line).toContain(",'@cmd,");
+    expect(JSON.parse(built.jsonl).reason).toBe('=HYPERLINK("http://x")');
+  });
+
   it("an empty campaign is an empty JSONL file and a header-only CSV", () => {
     const built = buildExport([], EXPLORER);
     expect(built.jsonl).toBe("");

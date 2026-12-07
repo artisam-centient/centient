@@ -53,7 +53,7 @@ Rows are ordered by `created_at` (oldest first), with ties broken by `judgment_i
 ### Encodings
 
 - **JSONL**: UTF-8. One JSON object per line, keys in the order above, no spaces, and every line ends in `\n`, the last one included. Nulls are JSON `null`. A campaign with no judgments gives an empty file.
-- **CSV**: UTF-8. A header row with the field names, then one line per row, lines ending in `\n`. A field containing `,`, `"`, CR or LF is wrapped in double quotes, with inner quotes doubled (RFC 4180). Null is an empty field.
+- **CSV**: UTF-8. A header row with the field names, then one line per row, lines ending in `\n`. A field containing `,`, `"`, CR or LF is wrapped in double quotes, with inner quotes doubled (RFC 4180). Null is an empty field. A field starting with `=`, `+`, `-`, `@`, tab or CR gets a leading `'` so spreadsheet apps open it as text, not a formula. Use the JSONL file for the exact text.
 
 ## Splits
 

@@ -146,12 +146,22 @@ export function toJsonl(rows: readonly ExportRow[]): string {
   return rows.map((r) => `${jsonLine(r)}\n`).join("");
 }
 
-function csvField(value: string | null): string {
-  if (value === null) return "";
-  return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+/**
+ * A cell a spreadsheet would read as a formula (it starts with `=`, `+`, `-`,
+ * `@`, tab or CR) gets a leading `'`, so contributor text opens as text
+ * (OWASP CSV injection). JSONL is the canonical file and is never altered.
+ */
+function neutralizeFormula(value: string): string {
+  return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
 }
 
-/** CSV (RFC 4180 quoting, `\n` line ends): a header row, then one line per row. Null is an empty field. */
+function csvField(value: string | null): string {
+  if (value === null) return "";
+  const safe = neutralizeFormula(value);
+  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
+
+/** CSV (RFC 4180 quoting, `\n` line ends): a header row, then one line per row. Null is an empty field; formula-leading cells get a `'`. */
 export function toCsv(rows: readonly ExportRow[]): string {
   const lines = [CSV_COLUMNS.join(",")];
   for (const row of rows) lines.push(CSV_COLUMNS.map((c) => csvField(row[c])).join(","));
