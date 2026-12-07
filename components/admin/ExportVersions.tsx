@@ -11,11 +11,15 @@ interface ExportVersion {
   rowCount: number;
   paidRowCount: number;
   jsonlSha256: string;
+  merkleRoot: string | null;
+  anchorTxHash: string | null;
+  anchorTxUrl: string | null;
   createdAt: string;
 }
 
 export default function ExportVersions({ campaignId }: { campaignId: string }) {
   const [versions, setVersions] = useState<ExportVersion[] | null>(null);
+  const [anchorable, setAnchorable] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const base = `/api/admin/campaigns/${campaignId}/exports`;
@@ -26,8 +30,10 @@ export default function ExportVersions({ campaignId }: { campaignId: string }) {
     let live = true;
     fetch(base, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))))
-      .then((body: { exports: ExportVersion[] }) => {
-        if (live) setVersions(body.exports);
+      .then((body: { exports: ExportVersion[]; anchorable: boolean }) => {
+        if (!live) return;
+        setVersions(body.exports);
+        setAnchorable(body.anchorable);
       })
       .catch(() => {
         if (live) setError("Couldn't load the export versions.");
@@ -42,10 +48,26 @@ export default function ExportVersions({ campaignId }: { campaignId: string }) {
     setError(null);
     try {
       const res = await fetch(base, { method: "POST" });
+      const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
         setError(body.message ?? "Couldn't create the export.");
         return;
+      }
+      if (body.anchorError) setError(`Created, but not anchored yet: ${body.anchorError}`);
+      setReload((n) => n + 1);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function anchor(exportId: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`${base}/${exportId}/anchor`, { method: "POST" });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        setError(body.message ?? "Couldn't anchor the export.");
       }
       setReload((n) => n + 1);
     } finally {
@@ -98,6 +120,24 @@ export default function ExportVersions({ campaignId }: { campaignId: string }) {
               <div className="mt-1 truncate font-mono text-[11px] text-outline" title={v.jsonlSha256}>
                 sha256 {v.jsonlSha256}
               </div>
+              {v.merkleRoot && (
+                <div className="mt-1 truncate font-mono text-[11px] text-outline" title={v.merkleRoot}>
+                  root {v.merkleRoot}
+                </div>
+              )}
+              {anchorable && v.merkleRoot && (
+                <div className="mt-1.5 font-label text-xs font-semibold">
+                  {v.anchorTxUrl ? (
+                    <a className="text-primary hover:underline" href={v.anchorTxUrl} target="_blank" rel="noreferrer">
+                      Anchored on-chain ↗
+                    </a>
+                  ) : (
+                    <button onClick={() => anchor(v.id)} disabled={busy} className="text-primary hover:underline disabled:opacity-50">
+                      Not anchored. Anchor now
+                    </button>
+                  )}
+                </div>
+              )}
             </li>
           ))}
         </ul>

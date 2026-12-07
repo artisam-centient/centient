@@ -74,3 +74,38 @@ Every judgment whose payout the network accepted carries `payout_tx_hash` and a
 `payout_tx_url` that opens the payment on stellar.expert (testnet). A payout
 whose outcome is still unknown (being reconciled) carries no hash until it
 resolves. A later version then picks it up.
+
+## Merkle root and on-chain anchor
+
+Each version with at least one row has a **Merkle root** over its JSONL file.
+For a partner escrow campaign, the root is anchored in the escrow contract, so
+anyone can check that the file they hold is the file Centient published.
+
+### Leaf encoding and ordering
+
+1. Split the JSONL file on `\n`. Drop the empty piece after the final newline. Each remaining line is one leaf, in file order (the row order above). A non-empty file that doesn't end in `\n` isn't a valid export and has no root.
+2. `leaf = SHA-256(0x00 || line)`, where `line` is the line's UTF-8 bytes without its `\n`.
+3. `node = SHA-256(0x01 || left || right)`, pairing nodes left to right.
+4. When a level has an odd number of nodes, its last node moves up to the next level unchanged.
+5. The root is the single node left: 32 bytes, shown as 64 lowercase hex characters.
+
+The `0x00` and `0x01` prefixes stop a leaf from passing for an inner node. An
+export with no rows has no root and isn't anchored.
+
+### Anchoring
+
+When an export version is created for a campaign that a partner funds through
+the escrow, Centient calls the contract's
+`anchor(campaign, export, root)`:
+
+- `campaign` is the escrow campaign key: the partner campaign id.
+- `export` is the version's export id.
+- `root` is the 32-byte Merkle root.
+
+The call needs the payout account's two signatures. The policy co-signer signs
+only after it recomputes the root itself from the export Centient stored. Roots
+are write-once.
+
+The anchor transaction is listed with the version (`anchorTxHash`, which opens
+on stellar.expert). Anyone can read the root back through Stellar RPC with the
+contract's read-only `anchored(campaign, export)`.
