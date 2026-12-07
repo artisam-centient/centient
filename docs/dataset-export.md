@@ -83,7 +83,7 @@ anyone can check that the file they hold is the file Centient published.
 
 ### Leaf encoding and ordering
 
-1. Split the JSONL file on `\n`. Drop the empty piece after the final newline. Each remaining line is one leaf, in file order (the row order above).
+1. Split the JSONL file on `\n`. Drop the empty piece after the final newline. Each remaining line is one leaf, in file order (the row order above). A non-empty file that doesn't end in `\n` isn't a valid export and has no root.
 2. `leaf = SHA-256(0x00 || line)`, where `line` is the line's UTF-8 bytes without its `\n`.
 3. `node = SHA-256(0x01 || left || right)`, pairing nodes left to right.
 4. When a level has an odd number of nodes, its last node moves up to the next level unchanged.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EmptyExportError, jsonlLines, merkleRootHex } from "../merkle";
+import { EmptyExportError, jsonlLines, MalformedExportError, merkleRootHex } from "../merkle";
 
 // Fixed vectors, computed independently in Python with hashlib:
 //   leaf = sha256(b"\x00" + line), node = sha256(b"\x01" + left + right), odd node carried up.
@@ -29,9 +29,16 @@ describe("merkleRoot", () => {
     expect(() => merkleRootHex("")).toThrow(EmptyExportError);
   });
 
-  it("splits lines on \\n and ignores only the final newline", () => {
+  it("splits lines on \\n and requires the final newline", () => {
     expect(jsonlLines("a\nb\n")).toEqual(["a", "b"]);
-    expect(jsonlLines("a\nb")).toEqual(["a", "b"]);
     expect(jsonlLines("")).toEqual([]);
+    expect(() => jsonlLines("a\nb")).toThrow(MalformedExportError);
+    expect(() => merkleRootHex('{"a":1}')).toThrow(MalformedExportError);
+  });
+
+  it("gives a blank or CRLF line its own leaf, so it changes the root", () => {
+    const base = merkleRootHex('{"a":1}\n{"b":2}\n');
+    expect(merkleRootHex('{"a":1}\n\n{"b":2}\n')).not.toBe(base);
+    expect(merkleRootHex('{"a":1}\r\n{"b":2}\r\n')).not.toBe(base);
   });
 });

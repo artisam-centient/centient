@@ -28,7 +28,7 @@ import {
   type Transaction,
 } from "@stellar/stellar-sdk";
 import { networkPassphrase } from "./config";
-import { EmptyExportError, merkleRootHex } from "@/lib/dataset-export/merkle";
+import { EmptyExportError, MalformedExportError, merkleRootHex } from "@/lib/dataset-export/merkle";
 import type { PayoutReference } from "./payout-envelope";
 
 /** The calls the payout account makes on the escrow through the co-signer. */
@@ -226,6 +226,7 @@ export async function decideEscrowCall(request: EscrowCoSignRequest, escrow: CoS
       root = merkleRootHex(jsonl);
     } catch (error) {
       if (error instanceof EmptyExportError) throw new EscrowRefusal(`export ${call.export} has no rows to anchor`);
+      if (error instanceof MalformedExportError) throw new EscrowRefusal(`export ${call.export} isn't a valid export (${error.message})`);
       throw error;
     }
     if (root !== call.root) throw new EscrowRefusal(`the root ${call.root} isn't export ${call.export}'s root ${root}`);

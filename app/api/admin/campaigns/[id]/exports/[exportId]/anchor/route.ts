@@ -7,7 +7,7 @@ import { getAdminSession } from "@/lib/admin-auth";
 import { auditLog } from "@/lib/audit";
 import { exportableCampaign } from "@/lib/dataset-export/admin-access";
 import { anchorExport, AnchorUnavailableError } from "@/lib/dataset-export/anchor";
-import { EscrowError } from "@/lib/stellar/escrow";
+import { EscrowConfigError, EscrowError } from "@/lib/stellar/escrow";
 
 type Params = { params: Promise<{ id: string; exportId: string }> };
 
@@ -34,6 +34,9 @@ export async function POST(req: NextRequest, { params }: Params) {
   } catch (err) {
     if (err instanceof AnchorUnavailableError) {
       return NextResponse.json({ error: "anchor_unavailable", message: err.message }, { status: err.status });
+    }
+    if (err instanceof EscrowConfigError) {
+      return NextResponse.json({ error: "anchor_unavailable", message: "no escrow is configured here" }, { status: 503 });
     }
     if (err instanceof EscrowError) {
       return NextResponse.json({ error: "anchor_failed", message: err.message }, { status: 502 });

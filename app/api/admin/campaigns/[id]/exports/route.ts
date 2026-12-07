@@ -31,7 +31,8 @@ export async function GET(_req: NextRequest, { params }: Params) {
   });
   const partner = await prisma.partnerCampaign.findUnique({ where: { campaignId: id }, select: { id: true } });
   return NextResponse.json({
-    anchorable: Boolean(partner),
+    // Anchoring needs a partner escrow campaign and a configured escrow here.
+    anchorable: Boolean(partner) && escrowConfigured(),
     exports: exports.map((e) => ({ ...e, anchorTxUrl: e.anchorTxHash ? txUrl(explorerUrl(), e.anchorTxHash) : null })),
   });
 }

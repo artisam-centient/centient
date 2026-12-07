@@ -3,10 +3,18 @@
 // verify script and the co-signer compute it exactly like the app.
 //
 // Leaves: each JSONL line's UTF-8 bytes without its trailing "\n", in file
-// order, hashed as SHA-256(0x00 || line). Inner nodes: SHA-256(0x01 || left ||
+// order (a non-empty file must end in "\n"), hashed as SHA-256(0x00 || line). Inner nodes: SHA-256(0x01 || left ||
 // right). A level with an odd count carries its last node up unchanged. The
 // 0x00/0x01 prefixes keep a leaf from ever passing for an inner node.
 import { createHash } from "node:crypto";
+
+/** The file isn't in the canonical encoding (every line, the last included, ends in "\n"). */
+export class MalformedExportError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "MalformedExportError";
+  }
+}
 
 export class EmptyExportError extends Error {
   constructor() {
@@ -24,11 +32,17 @@ function sha256(...parts: Uint8Array[]): Buffer {
 const LEAF = Uint8Array.of(0x00);
 const NODE = Uint8Array.of(0x01);
 
-/** A JSONL file's lines, as leaves: split on "\n", dropping the empty piece after the final newline. */
+/**
+ * A JSONL file's lines, as leaves: split on "\n", dropping the empty piece
+ * after the final newline. The final newline is part of the format, so a
+ * file without it is refused rather than given the same root (#264: a
+ * byte-exact check).
+ */
 export function jsonlLines(jsonl: string): string[] {
   if (jsonl === "") return [];
+  if (!jsonl.endsWith("\n")) throw new MalformedExportError("the file doesn't end with a newline");
   const lines = jsonl.split("\n");
-  if (lines[lines.length - 1] === "") lines.pop();
+  lines.pop();
   return lines;
 }
 
