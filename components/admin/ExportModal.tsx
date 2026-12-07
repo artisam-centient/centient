@@ -116,7 +116,15 @@ export default function ExportModal({ campaignId }: ExportModalProps) {
               ))}
             </div>
 
-            <div className="mt-6 flex justify-end gap-3">
+            <div className="mt-6 flex items-center justify-end gap-3">
+              {campaignId && (
+                <a
+                  href={`/api/admin/campaigns/${campaignId}/quality-report?format=csv`}
+                  className="mr-auto font-label text-xs font-semibold text-primary hover:underline"
+                >
+                  Quality report (CSV)
+                </a>
+              )}
               <button
                 onClick={() => setOpen(false)}
                 className="rounded-full px-5 py-2.5 font-label text-sm font-semibold text-outline transition-colors hover:bg-surface-container-low"
