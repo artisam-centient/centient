@@ -5,6 +5,7 @@ import prisma from "@/lib/prisma";
 import { explorerUrl } from "@/lib/stellar/config";
 import { labelerTierName } from "@/lib/gamification/tiers";
 import { buildExport, EXPORT_SCHEMA, type JudgmentInput } from "./format";
+import { merkleRootHex } from "./merkle";
 
 /** Payout statuses whose tx hash the network accepted (same set as payout-settle-watch). */
 export const PAID_STATUSES = ["sent", "confirmed"] as const;
@@ -72,6 +73,11 @@ export const exportSummarySelect = {
   paidRowCount: true,
   jsonlSha256: true,
   csvSha256: true,
+  merkleRoot: true,
+  anchorContractId: true,
+  anchorCampaign: true,
+  anchorTxHash: true,
+  anchoredAt: true,
   createdAt: true,
 } as const;
 
@@ -101,6 +107,7 @@ export async function createExportVersion(campaignId: string, adminUserId: strin
         csv: built.csv,
         jsonlSha256: built.jsonlSha256,
         csvSha256: built.csvSha256,
+        merkleRoot: built.rows.length > 0 ? merkleRootHex(built.jsonl) : null,
         createdByAdminId: adminUserId,
       },
       select: exportSummarySelect,

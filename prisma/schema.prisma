@@ -947,6 +947,14 @@ model DatasetExport {
   csvSha256        String
   createdByAdminId String?
   createdAt        DateTime @default(now())
+  // #258: the Merkle root of the JSONL (docs/dataset-export.md), lowercase
+  // hex; null for an export with no rows, which can't be anchored.
+  merkleRoot       String?
+  // #258: where the root was anchored. Set once the anchor tx landed.
+  anchorContractId String?
+  anchorCampaign   String?
+  anchorTxHash     String?
+  anchoredAt       DateTime?
 
   @@unique([campaignId, version])
   @@map("dataset_exports")
