@@ -109,3 +109,50 @@ are write-once.
 The anchor transaction is listed with the version (`anchorTxHash`, which opens
 on stellar.expert). Anyone can read the root back through Stellar RPC with the
 contract's read-only `anchored(campaign, export)`.
+
+## Verify an export
+
+`scripts/export-verify.ts` checks an export file against the root anchored
+on-chain. It needs only Node.js 22+, this repository (`npm ci`) and a public
+Stellar RPC. It reads no environment variables and needs no Centient account,
+key or server.
+
+```bash
+npm run -s export:verify -- campaign_v1.jsonl \
+  --contract <escrow contract id> \
+  --campaign <escrow campaign key> \
+  --export <export id>
+```
+
+| Argument | Where to find it |
+|---|---|
+| file | The version's JSONL download. CSV isn't verifiable: the root is over the JSONL lines. |
+| `--contract` | The escrow contract (testnet: `CDR5R7WRYSOTL5SWFL66L3N5ZRKODU6K3NFRX4V4TNCXPTFDNLDNIXUU`). |
+| `--campaign` | The partner campaign id: the escrow campaign key the root is stored under. |
+| `--export` | The export id (`X-Export-Id` on the download). |
+| `--network` | `testnet` (default) or `public`. |
+| `--rpc` | Optional. Any Soroban RPC. Defaults to `https://soroban-testnet.stellar.org` on testnet. |
+
+The script recomputes the file's Merkle root as described above. It reads the
+anchored root by simulating the contract's read-only
+`anchored(campaign, export)`, so nothing is signed or sent. Then it prints one
+of:
+
+| Output | Exit code |
+|---|---|
+| `MATCH`: the file is exactly the anchored export | 0 |
+| `MISMATCH`: the file differs from the anchored export, even by one byte (a missing final newline included) | 1 |
+| `NOT ANCHORED`: the contract holds no root for this export | 2 |
+| `EMPTY`: the file has no rows | 3 |
+| Bad arguments (usage printed) | 64 |
+| RPC or file error | 70 |
+
+Example:
+
+```text
+file      campaign_v1.jsonl
+contract  CDR5R7…NIXUU (testnet, https://soroban-testnet.stellar.org)
+campaign  <campaign key>
+export    <export id>
+MATCH: 3 rows, root 6e69…4c06 equals the root anchored on-chain
+```

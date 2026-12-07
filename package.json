@@ -53,6 +53,7 @@
     "lint": "eslint app components lib services scripts",
     "escrow:upkeep": "tsx scripts/escrow/upkeep-run.ts",
     "escrow:admin": "tsx scripts/escrow/admin.ts",
+    "export:verify": "tsx scripts/export-verify.ts",
     "reviews:mark-synthetic": "tsx scripts/reviews-mark-synthetic.ts"
   },
   "dependencies": {
