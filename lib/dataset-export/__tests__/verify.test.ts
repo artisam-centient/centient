@@ -24,6 +24,13 @@ describe("verifyExport (#264)", () => {
     expect(EXIT_CODE[o.status]).not.toBe(0);
   });
 
+  it("a file missing its final newline is a mismatch, not the same root", async () => {
+    const o = await verifyExport(file.slice(0, -1), async () => anchored);
+    expect(o.status).toBe("malformed");
+    expect(describeOutcome(o)).toMatch(/^MISMATCH/);
+    expect(EXIT_CODE[o.status]).toBe(1);
+  });
+
   it("reports a file nothing is anchored for, and an empty file, as failures", async () => {
     const none = await verifyExport(file, async () => null);
     expect(none.status).toBe("not_anchored");

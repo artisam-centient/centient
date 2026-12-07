@@ -14,7 +14,7 @@ import {
   scValToNative,
   TransactionBuilder,
 } from "@stellar/stellar-sdk";
-import { EmptyExportError, jsonlLines, merkleRootHex } from "./merkle";
+import { EmptyExportError, jsonlLines, MalformedExportError, merkleRootHex } from "./merkle";
 
 /** Simulation needs a source; reads don't need it to exist. */
 const READ_SOURCE = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
@@ -65,10 +65,11 @@ export type VerifyOutcome =
   | { status: "match"; rows: number; root: string }
   | { status: "mismatch"; rows: number; root: string; anchored: string }
   | { status: "not_anchored"; rows: number; root: string }
+  | { status: "malformed"; reason: string }
   | { status: "empty" };
 
-/** Exit codes: 0 match, 1 mismatch, 2 nothing anchored for this export, 3 the file has no rows. */
-export const EXIT_CODE: Record<VerifyOutcome["status"], number> = { match: 0, mismatch: 1, not_anchored: 2, empty: 3 };
+/** Exit codes: 0 match, 1 mismatch or a malformed file, 2 nothing anchored for this export, 3 the file has no rows. */
+export const EXIT_CODE: Record<VerifyOutcome["status"], number> = { match: 0, mismatch: 1, malformed: 1, not_anchored: 2, empty: 3 };
 
 export async function verifyExport(jsonl: string, readRoot: () => Promise<string | null>): Promise<VerifyOutcome> {
   let root: string;
@@ -76,6 +77,7 @@ export async function verifyExport(jsonl: string, readRoot: () => Promise<string
     root = merkleRootHex(jsonl);
   } catch (error) {
     if (error instanceof EmptyExportError) return { status: "empty" };
+    if (error instanceof MalformedExportError) return { status: "malformed", reason: error.message };
     throw error;
   }
   const rows = jsonlLines(jsonl).length;
@@ -92,6 +94,8 @@ export function describeOutcome(o: VerifyOutcome): string {
       return `MISMATCH: ${o.rows} rows, file root ${o.root} differs from the anchored root ${o.anchored}`;
     case "not_anchored":
       return `NOT ANCHORED: ${o.rows} rows, file root ${o.root}; the contract holds no root for this export`;
+    case "malformed":
+      return `MISMATCH: ${o.reason}, so it can't be the anchored export`;
     case "empty":
       return "EMPTY: the file has no rows, so it has no root to verify";
   }

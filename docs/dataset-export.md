@@ -141,7 +141,7 @@ of:
 | Output | Exit code |
 |---|---|
 | `MATCH`: the file is exactly the anchored export | 0 |
-| `MISMATCH`: the file differs from the anchored export, even by one byte | 1 |
+| `MISMATCH`: the file differs from the anchored export, even by one byte (a missing final newline included) | 1 |
 | `NOT ANCHORED`: the contract holds no root for this export | 2 |
 | `EMPTY`: the file has no rows | 3 |
 | Bad arguments (usage printed) | 64 |
