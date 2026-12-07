@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { track } from "@/lib/analytics";
+import ExportVersions from "@/components/admin/ExportVersions";
 
 const FORMATS = [
   { label: "JSON", type: "json", description: "Newline-delimited JSON (.jsonl)", icon: "{ }" },
@@ -129,6 +130,8 @@ export default function ExportModal({ campaignId }: ExportModalProps) {
                 Download
               </button>
             </div>
+
+            {campaignId && <ExportVersions campaignId={campaignId} />}
           </div>
         </div>
       )}
