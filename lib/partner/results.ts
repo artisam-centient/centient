@@ -37,7 +37,11 @@ export interface PartnerResults {
   judgments: {
     /** Non-gold judgments in the campaign. */
     total: number;
-    /** Judgments paid on-chain: a payout tx hash with status sent or confirmed. */
+    /**
+     * Judgments paid on-chain: a payout tx hash with status sent, confirmed or
+     * needs_reconciliation. A held payout's hash means Horizon accepted it, so
+     * the money left the wallet (the daily cap counts it too, lib/payout-cap.ts).
+     */
     paid: number;
   };
   spend: {
@@ -53,7 +57,8 @@ export interface PartnerResults {
 
 type Db = Pick<typeof prisma, "$queryRaw" | "datasetExport">;
 
-const PAID = [...PAID_STATUSES] as string[];
+/** Payouts whose money left the payout wallet: settled, or accepted on-chain and held for a human. */
+const PAID = [...PAID_STATUSES, "needs_reconciliation"] as string[];
 
 /** Ledger figures for one Centient campaign. Each is one query, so it reconciles by running the same SQL. */
 async function ledgerFigures(campaignId: string, db: Db) {

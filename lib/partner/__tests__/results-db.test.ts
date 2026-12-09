@@ -64,7 +64,8 @@ async function judgment(taskId: string, payout: { status: string; hash?: string 
 /**
  * A pilot-like campaign: 3 live tasks (targets 3 + 3 + 2 = 8, one settled),
  * a gold task and a disabled task that don't count; 3 judgments paid
- * on-chain, 1 pending, 1 failed with a stale hash, and 1 gold check.
+ * on-chain, 1 accepted on-chain but held for reconciliation, 1 pending,
+ * 1 failed with a stale hash, and 1 gold check.
  */
 async function pilot(account = partner) {
   const admin = await createAdminUser({ email: `results-${++n}@test.com` });
@@ -81,6 +82,7 @@ async function pilot(account = partner) {
   await judgment(t1.id, { status: "confirmed", hash: "a2".repeat(32) });
   await judgment(t2.id, { status: "sent", hash: "a3".repeat(32) });
   await judgment(t2.id, { status: "pending" });
+  await judgment(t3.id, { status: "needs_reconciliation", hash: "a6".repeat(32) });
   await judgment(t3.id, { status: "failed", hash: "a4".repeat(32) });
   await judgment(gold.id, { status: "confirmed", hash: "a5".repeat(32), gold: true });
 
@@ -107,13 +109,13 @@ describe("partnerResults (#256)", () => {
     expect(r.linked).toBe(true);
     expect(r.progress).toEqual({ tasks: 3, resolvedTasks: 1, targetJudgments: 8 });
     // Gold checks out; paid = a payout tx hash with status sent or confirmed.
-    expect(r.judgments).toEqual({ total: 5, paid: 3 });
-    expect(r.spend).toEqual({ paidUnits: "3000000", releasedUnits: "10000000", creditedUnits: "10000000" });
+    expect(r.judgments).toEqual({ total: 6, paid: 4 });
+    expect(r.spend).toEqual({ paidUnits: "4000000", releasedUnits: "10000000", creditedUnits: "10000000" });
     expect(r.campaign.escrowed).toBe("40000000");
 
     // Reconcile against the raw ledger, the way the issue's evidence will.
     const paid = await prisma.submission.aggregate({
-      where: { task: { campaignId: row.campaignId! }, isGoldCheck: false, payoutTxHash: { not: null }, payoutStatus: { in: ["sent", "confirmed"] } },
+      where: { task: { campaignId: row.campaignId! }, isGoldCheck: false, payoutTxHash: { not: null }, payoutStatus: { in: ["sent", "confirmed", "needs_reconciliation"] } },
       _sum: { payoutAmountUnits: true },
       _count: true,
     });
@@ -134,7 +136,7 @@ describe("partnerResults (#256)", () => {
     expect(exports.map((e) => e.version)).toEqual([2, 1]);
     expect(exports[1]).toMatchObject({
       id: v1.id,
-      rowCount: 5,
+      rowCount: 6,
       paidRowCount: 3,
       anchor: { txHash: ANCHOR_TX, url: `${EXPLORER}/tx/${ANCHOR_TX}`, anchoredAt: "2026-12-07T04:00:00.000Z" },
     });
