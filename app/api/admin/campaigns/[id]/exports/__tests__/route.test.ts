@@ -33,9 +33,10 @@ function req(path: string, method = "GET"): NextRequest {
 const p = (id: string) => ({ params: Promise.resolve({ id }) });
 const pe = (id: string, exportId: string) => ({ params: Promise.resolve({ id, exportId }) });
 
-async function judgment(campaignId: string, over: { payoutStatus?: string; payoutTxHash?: string | null; isGoldCheck?: boolean } = {}) {
+async function judgment(campaignId: string, over: { payoutStatus?: string; payoutTxHash?: string | null; isGoldCheck?: boolean; testAccount?: boolean } = {}) {
   const wallet = makeWallet();
   const user = await createUser({ walletAddress: wallet });
+  if (over.testAccount) await prisma.user.update({ where: { id: user.id }, data: { isTestAccount: true } });
   const task = await createTask({ campaignId, prompt: `Prompt ${makeWallet()}` });
   return prisma.submission.create({
     data: {
@@ -99,6 +100,25 @@ describe("versioned exports (#257)", () => {
     const csv = await download(req(`/x?format=csv`), pe(campaign.id, v1.id));
     expect(sha256Hex(await csv.text())).toBe(v1.csvSha256);
     expect((await download(req(`/x?format=xml`), pe(campaign.id, v1.id))).status).toBe(400);
+  });
+
+  it("leaves test accounts out, and marking one later changes only the next version", async () => {
+    const campaign = await createCampaign();
+    vi.mocked(getAdminSession).mockResolvedValue(session());
+    const real = await judgment(campaign.id, { payoutStatus: "sent", payoutTxHash: PAID_HASH });
+    const later = await judgment(campaign.id);
+    await judgment(campaign.id, { payoutStatus: "sent", payoutTxHash: "aa".repeat(32), testAccount: true });
+
+    const v1 = (await (await create(req("/x", "POST"), p(campaign.id))).json()).export;
+    expect(v1).toMatchObject({ rowCount: 2, paidRowCount: 1 });
+
+    await prisma.user.update({ where: { id: later.userId }, data: { isTestAccount: true } });
+    const v2 = (await (await create(req("/x", "POST"), p(campaign.id))).json()).export;
+    expect(v2).toMatchObject({ version: 2, rowCount: 1 });
+    const ids = async (id: string) =>
+      (await (await download(req("/x?format=jsonl"), pe(campaign.id, id))).text()).trim().split("\n").map((l) => JSON.parse(l).judgment_id);
+    expect(await ids(v2.id)).toEqual([real.id]);
+    expect(await ids(v1.id)).toHaveLength(2);
   });
 
   it("the same judgments give a byte-identical export; a new payout gives a new hash in the next version", async () => {

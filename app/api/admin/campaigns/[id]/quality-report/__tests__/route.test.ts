@@ -16,9 +16,10 @@ const session = { sub: "a", email: "a@t.com", role: "SUPER_ADMIN", companyName: 
 const req = (q = "") => new NextRequest(new URL(`http://localhost/x${q}`));
 const p = (id: string) => ({ params: Promise.resolve({ id }) });
 
-async function answer(taskId: string, choice: "A" | "B", over: { status?: string; tier?: number | null; gold?: boolean; passed?: boolean | null } = {}) {
+async function answer(taskId: string, choice: "A" | "B", over: { status?: string; tier?: number | null; gold?: boolean; passed?: boolean | null; testAccount?: boolean } = {}) {
   const wallet = makeWallet();
   const user = await createUser({ walletAddress: wallet });
+  if (over.testAccount) await prisma.user.update({ where: { id: user.id }, data: { isTestAccount: true } });
   return prisma.submission.create({
     data: {
       walletAddress: wallet,
@@ -65,6 +66,11 @@ describe("quality report (#259)", () => {
     await answer(t2.id, "A", { status: "pending" }); // not settled: excluded from agreement
     await answer(t1.id, "B", { status: "failed" }); // not settled: excluded from agreement
     await answer(g.id, "A", { gold: true, passed: true, status: "skipped" });
+    // Test accounts: left out of every figure.
+    await answer(t1.id, "B", { testAccount: true });
+    await answer(t3.id, "B", { testAccount: true });
+    await answer(t2.id, "A", { status: "skipped", testAccount: true });
+    await answer(g.id, "B", { gold: true, passed: false, status: "skipped", testAccount: true });
     await answer(g.id, "B", { gold: true, passed: false, status: "skipped" });
 
     const { report } = await (await GET(req(), p(c.id))).json();

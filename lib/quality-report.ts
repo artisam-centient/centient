@@ -1,6 +1,7 @@
 // Per-campaign quality report (#259), built only from what the judgment model
 // already records. Each figure is one documented SQL query
 // (docs/quality-report.md), so it reconciles by running the same query.
+// Test accounts (users.isTestAccount) are left out of every figure, as in the exports.
 import prisma from "@/lib/prisma";
 import { labelerTierName } from "@/lib/gamification/tiers";
 import { SETTLED_STATUSES } from "@/lib/constants";
@@ -28,15 +29,15 @@ export async function buildQualityReport(campaignId: string, now = new Date()): 
   const [totals] = await prisma.$queryRaw<{ total: bigint; blocked: bigint }[]>`
     SELECT COUNT(*) AS total,
            COUNT(*) FILTER (WHERE s."payoutStatus" = 'skipped') AS blocked
-    FROM "submissions" s JOIN "tasks" t ON t."id" = s."taskId"
-    WHERE t."campaignId" = ${campaignId} AND s."isGoldCheck" = false
+    FROM "submissions" s JOIN "tasks" t ON t."id" = s."taskId" JOIN "users" u ON u."id" = s."userId"
+    WHERE t."campaignId" = ${campaignId} AND s."isGoldCheck" = false AND u."isTestAccount" = false
   `;
 
   // Q2: tier mix.
   const tiers = await prisma.$queryRaw<{ tier: number | null; n: bigint }[]>`
     SELECT s."labelerTier" AS tier, COUNT(*) AS n
-    FROM "submissions" s JOIN "tasks" t ON t."id" = s."taskId"
-    WHERE t."campaignId" = ${campaignId} AND s."isGoldCheck" = false
+    FROM "submissions" s JOIN "tasks" t ON t."id" = s."taskId" JOIN "users" u ON u."id" = s."userId"
+    WHERE t."campaignId" = ${campaignId} AND s."isGoldCheck" = false AND u."isTestAccount" = false
     GROUP BY s."labelerTier" ORDER BY s."labelerTier" NULLS LAST
   `;
 
@@ -48,8 +49,8 @@ export async function buildQualityReport(campaignId: string, now = new Date()): 
       SELECT s."taskId",
              COUNT(*) FILTER (WHERE s."choice" = 'A') AS a,
              COUNT(*) FILTER (WHERE s."choice" = 'B') AS b
-      FROM "submissions" s JOIN "tasks" t ON t."id" = s."taskId"
-      WHERE t."campaignId" = ${campaignId} AND s."isGoldCheck" = false AND s."payoutStatus" = ANY(${[...SETTLED_STATUSES]})
+      FROM "submissions" s JOIN "tasks" t ON t."id" = s."taskId" JOIN "users" u ON u."id" = s."userId"
+      WHERE t."campaignId" = ${campaignId} AND s."isGoldCheck" = false AND u."isTestAccount" = false AND s."payoutStatus" = ANY(${[...SETTLED_STATUSES]})
       GROUP BY s."taskId"
     )
     SELECT COUNT(*) AS tasks,
@@ -62,8 +63,8 @@ export async function buildQualityReport(campaignId: string, now = new Date()): 
   // Q4: gold checks.
   const [gold] = await prisma.$queryRaw<{ answered: bigint; passed: bigint }[]>`
     SELECT COUNT(*) AS answered, COUNT(*) FILTER (WHERE s."goldPassed" = true) AS passed
-    FROM "submissions" s JOIN "tasks" t ON t."id" = s."taskId"
-    WHERE t."campaignId" = ${campaignId} AND s."isGoldCheck" = true
+    FROM "submissions" s JOIN "tasks" t ON t."id" = s."taskId" JOIN "users" u ON u."id" = s."userId"
+    WHERE t."campaignId" = ${campaignId} AND s."isGoldCheck" = true AND u."isTestAccount" = false
   `;
 
   const total = Number(totals.total);
