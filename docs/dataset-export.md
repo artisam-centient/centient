@@ -19,7 +19,7 @@ same bytes and `X-Export-*` headers as the admin one.
 |---|---|
 | `version` | 1, 2, 3 … per campaign. Each **New version** builds the export from the campaign's judgments at that moment. |
 | `schema` | `centient.export.v2` |
-| `rowCount` | Judgments in the file. Gold checks are never exported. |
+| `rowCount` | Judgments in the file. Gold checks and [test accounts](#test-accounts) are never exported. |
 | `paidRowCount` | Rows that carry a payout tx hash. |
 | `jsonlSha256`, `csvSha256` | SHA-256 of the exact file bytes, lowercase hex. The download also sends it as `X-Export-Sha256`. |
 
@@ -31,6 +31,19 @@ Check a download against its recorded hash:
 ```bash
 shasum -a 256 campaign_v1.jsonl
 ```
+
+## Test accounts
+
+Judgments from automated or team test accounts are left out of every export. An
+account counts as one when `users.isTestAccount` is true. Mark accounts by wallet:
+
+```bash
+npm run accounts:mark-test -- G…A G…B            # dry run: lists what would change
+npm run accounts:mark-test -- --apply G…A G…B    # writes it
+```
+
+Marking an account doesn't change versions that already exist. Create a new
+version afterwards to leave its judgments out.
 
 ## Rows
 

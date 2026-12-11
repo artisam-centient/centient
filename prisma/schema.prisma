@@ -24,6 +24,9 @@ model User {
   submissionCount      Int      @default(0)
   goldCorrect          Int      @default(0)
   goldAttempted        Int      @default(0)
+  // Automated or team test account. Its judgments stay out of dataset exports and
+  // the quality report. Set only by scripts/accounts-mark-test.ts.
+  isTestAccount        Boolean  @default(false)
   isBanned             Boolean  @default(false)
   bannedAt             DateTime?
   bannedReason         String?
