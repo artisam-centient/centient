@@ -6,7 +6,12 @@ generated, so the file you download today is byte-for-byte the file you download
 next month, and its hashes always describe it.
 
 Exports are created and downloaded from the admin campaign page (**Export →
-Versioned exports**). The partner results page (#256) lists them too.
+Versioned exports**). A partner downloads them from its results page
+(`/partner/campaigns/<partner campaign id>`, behind a SEP-10 session, #256),
+which lists each version's row count and anchor tx, and shows the export id,
+campaign key and contract that `export:verify` needs. The partner download is
+`GET /api/partner/campaigns/<id>/exports/<export id>?format=jsonl|csv`, with the
+same bytes and `X-Export-*` headers as the admin one.
 
 ## Versions
 
@@ -39,6 +44,10 @@ npm run accounts:mark-test -- --apply G…A G…B    # writes it
 
 Marking an account doesn't change versions that already exist. Create a new
 version afterwards to leave its judgments out.
+
+The partner results page still counts those judgments and their payouts, because
+its figures match the ledger and that money was spent. So an export can have
+fewer rows than the page's judgment count.
 
 ## Rows
 
