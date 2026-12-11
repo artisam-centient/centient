@@ -22,10 +22,10 @@ export class ExportTooLargeError extends Error {
 
 type Db = Pick<typeof prisma, "submission">;
 
-/** Every non-gold judgment in the campaign, as export input. */
+/** Every non-gold judgment in the campaign from a real contributor, as export input. */
 export async function loadJudgments(campaignId: string, db: Db = prisma): Promise<JudgmentInput[]> {
   const subs = await db.submission.findMany({
-    where: { isGoldCheck: false, task: { campaignId } },
+    where: { isGoldCheck: false, user: { isTestAccount: false }, task: { campaignId } },
     select: {
       id: true,
       taskId: true,

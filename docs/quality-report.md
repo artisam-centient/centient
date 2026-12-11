@@ -7,6 +7,9 @@ judgment. Download it from the admin campaign page (**Export → Quality report
 Every figure is one of the queries below, with `:campaign` as the campaign id.
 Run the same query against the database and you get the same number.
 
+Judgments from accounts marked as test accounts (automated or team) are left out
+of every figure, the same as in the [dataset export](dataset-export.md#test-accounts).
+
 ## Metrics
 
 | Metric | Meaning |
@@ -32,7 +35,8 @@ Kappa-style statistics need each contributor to rate many of the same items,
 which these campaigns don't guarantee.
 
 It counts the same settled judgments as `computeIAA`, so it agrees with the
-stored task scores. Blocked, pending and failed judgments are left out: the
+stored task scores, except on tasks a test account answered: the stored score
+still counts that answer. Blocked, pending and failed judgments are left out: the
 guard already judged blocked ones unreliable, and a pending payout may still
 fail. Gold checks are reported separately as the quality check against a
 known answer.
@@ -43,13 +47,13 @@ known answer.
 -- Q1 totals and blocked
 SELECT COUNT(*) AS total,
        COUNT(*) FILTER (WHERE s."payoutStatus" = 'skipped') AS blocked
-FROM "submissions" s JOIN "tasks" t ON t."id" = s."taskId"
-WHERE t."campaignId" = :campaign AND s."isGoldCheck" = false;
+FROM "submissions" s JOIN "tasks" t ON t."id" = s."taskId" JOIN "users" u ON u."id" = s."userId"
+WHERE t."campaignId" = :campaign AND s."isGoldCheck" = false AND u."isTestAccount" = false;
 
 -- Q2 tier mix
 SELECT s."labelerTier" AS tier, COUNT(*) AS n
-FROM "submissions" s JOIN "tasks" t ON t."id" = s."taskId"
-WHERE t."campaignId" = :campaign AND s."isGoldCheck" = false
+FROM "submissions" s JOIN "tasks" t ON t."id" = s."taskId" JOIN "users" u ON u."id" = s."userId"
+WHERE t."campaignId" = :campaign AND s."isGoldCheck" = false AND u."isTestAccount" = false
 GROUP BY s."labelerTier" ORDER BY s."labelerTier" NULLS LAST;
 
 -- Q3 per-task majority agreement over settled judgments
@@ -57,8 +61,8 @@ WITH per_task AS (
   SELECT s."taskId",
          COUNT(*) FILTER (WHERE s."choice" = 'A') AS a,
          COUNT(*) FILTER (WHERE s."choice" = 'B') AS b
-  FROM "submissions" s JOIN "tasks" t ON t."id" = s."taskId"
-  WHERE t."campaignId" = :campaign AND s."isGoldCheck" = false
+  FROM "submissions" s JOIN "tasks" t ON t."id" = s."taskId" JOIN "users" u ON u."id" = s."userId"
+  WHERE t."campaignId" = :campaign AND s."isGoldCheck" = false AND u."isTestAccount" = false
     AND s."payoutStatus" IN ('sent', 'confirmed', 'accrued')
   GROUP BY s."taskId"
 )
@@ -70,8 +74,8 @@ FROM per_task WHERE a + b >= 2;
 
 -- Q4 gold checks
 SELECT COUNT(*) AS answered, COUNT(*) FILTER (WHERE s."goldPassed" = true) AS passed
-FROM "submissions" s JOIN "tasks" t ON t."id" = s."taskId"
-WHERE t."campaignId" = :campaign AND s."isGoldCheck" = true;
+FROM "submissions" s JOIN "tasks" t ON t."id" = s."taskId" JOIN "users" u ON u."id" = s."userId"
+WHERE t."campaignId" = :campaign AND s."isGoldCheck" = true AND u."isTestAccount" = false;
 ```
 
 Tier numbers map to names in `lib/gamification/tiers.ts`.
