@@ -35,7 +35,10 @@ export interface PartnerResults {
     targetJudgments: number;
   };
   judgments: {
-    /** Non-gold judgments in the campaign. */
+    /**
+     * Non-gold judgments in the campaign. Test accounts count here, since the
+     * partner's money paid them, but exports leave them out (docs/dataset-export.md).
+     */
     total: number;
     /**
      * Judgments paid on-chain: a payout tx hash with status sent, confirmed or

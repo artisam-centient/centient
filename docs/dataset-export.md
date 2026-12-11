@@ -45,6 +45,10 @@ npm run accounts:mark-test -- --apply G…A G…B    # writes it
 Marking an account doesn't change versions that already exist. Create a new
 version afterwards to leave its judgments out.
 
+The partner results page still counts those judgments and their payouts, because
+its figures match the ledger and that money was spent. So an export can have
+fewer rows than the page's judgment count.
+
 ## Rows
 
 Rows are ordered by `created_at` (oldest first), with ties broken by `judgment_id`. Every row has these fields, in this order. The order is the same in JSONL keys and CSV columns.
