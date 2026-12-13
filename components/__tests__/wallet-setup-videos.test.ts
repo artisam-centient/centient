@@ -29,10 +29,13 @@ describe("WalletSetupVideos", () => {
     expect(html).not.toContain("autoplay");
   });
 
-  it("lists the steps as text beside the silent video", () => {
+  it("lists every step, setup to payout, as text beside the silent video", () => {
     const html = renderToStaticMarkup(createElement(WalletSetupVideos));
-    expect(html.match(/<li /g)).toHaveLength(7);
+    expect(html.match(/<li /g)).toHaveLength(12);
     expect(html).toContain("Switch to Test Net");
+    expect(html).toContain("Submit &amp; Get Paid");
+    expect(html).toContain("stellar.expert");
+    expect(html).toContain('start="8"');
     expect(html).toContain("Never share them.");
     expect(html).toContain('href="https://varialwallet.com/"');
   });
@@ -43,7 +46,7 @@ describe("LoginScreen links to the setup videos", () => {
 
   it("points first-time visitors from the hero and the header to #setup", () => {
     const html = renderToStaticMarkup(createElement(LoginScreen, props));
-    expect(html).toContain("New to wallets? Watch the 30-second Varial setup");
+    expect(html).toContain("New to wallets? Watch the setup, start to payout");
     expect(html.match(/href="#setup"/g)?.length).toBeGreaterThanOrEqual(2);
     expect(html.indexOf('id="setup"')).toBeLessThan(html.indexOf('id="payouts"'));
   });

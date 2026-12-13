@@ -10,16 +10,16 @@ const VARIAL_INSTALL_URL = "https://varialwallet.com/";
 type Device = "phone" | "computer";
 
 /**
- * The two 30-second setup videos (videos/centient-varial-phone and
+ * The two 49-second walkthroughs (videos/centient-varial-phone and
  * videos/centient-varial-desktop, rendered with HyperFrames). Each one follows
- * Steps 1–5 of the tester guide for its device. The steps also sit beside the
- * video as text: the videos have music but no voice, so the list is what a
- * screen reader gets.
+ * the tester guide for its device from a new wallet to the first payout on
+ * stellar.expert. The steps also sit beside the video as text: the videos have
+ * music but no voice, so the list is what a screen reader gets.
  */
-const SETUPS: Record<Device, { tab: string; label: string; src: string; poster: string; steps: string[] }> = {
+const SETUPS: Record<Device, { tab: string; label: string; src: string; poster: string; steps: string[]; earn: string[] }> = {
   phone: {
     tab: "Phone",
-    label: "Varial setup on iPhone and Android, 30 seconds",
+    label: "Varial setup and first payout on iPhone and Android, 49 seconds",
     src: "/videos/varial-setup-phone.mp4",
     poster: "/videos/varial-setup-phone.jpg",
     steps: [
@@ -31,10 +31,17 @@ const SETUPS: Record<Device, { tab: string; label: string; src: string; poster: 
       "Tap Fund with Friendbot for free test XLM.",
       "Here, tap Connect Varial, then approve and sign in Varial.",
     ],
+    earn: [
+      "Approve USDC once in Varial. Centient pays the fee.",
+      "Tell us your country and age range.",
+      "Pick the better answer and say why.",
+      "Tap Submit & Get Paid. USDC lands in your wallet.",
+      "Open Account, then View on explorer to see it on stellar.expert.",
+    ],
   },
   computer: {
     tab: "Computer",
-    label: "Varial browser extension setup, 30 seconds",
+    label: "Varial browser extension setup and first payout, 49 seconds",
     src: "/videos/varial-setup-desktop.mp4",
     poster: "/videos/varial-setup-desktop.jpg",
     steps: [
@@ -45,6 +52,13 @@ const SETUPS: Record<Device, { tab: string; label: string; src: string; poster: 
       "Open Varial from the toolbar, click the globe, pick Test Net.",
       "Click Fund with Friendbot for free test XLM.",
       "Here, click Connect Varial, then Connect and Sign in the popup.",
+    ],
+    earn: [
+      "Confirm USDC once in the Varial popup. Centient pays the fee.",
+      "Tell us your country and age range.",
+      "Pick the better answer and say why.",
+      "Click Submit & Get Paid. USDC lands in your wallet.",
+      "Open your account, then View on explorer to see it on stellar.expert.",
     ],
   },
 };
@@ -73,8 +87,8 @@ export default function WalletSetupVideos() {
               New to wallets? Start here.
             </h2>
             <p className="mt-3 max-w-[46ch] font-body text-base leading-relaxed text-on-surface-variant sm:text-lg">
-              Centient pays into a free Varial wallet. Each video is 30 seconds and shows every tap of the setup, from
-              install to signed in.
+              Centient pays into a free Varial wallet. Each video shows every tap, from installing Varial to your first
+              payout on stellar.expert, in under a minute.
             </p>
           </div>
 
@@ -123,19 +137,8 @@ export default function WalletSetupVideos() {
           </div>
 
           <div className={`${PAPER} flex flex-col p-6`}>
-            <ol className="flex flex-col gap-3">
-              {setup.steps.map((step, i) => (
-                <li key={step} className="flex gap-3 font-body text-[0.9375rem] leading-snug text-on-surface">
-                  <span
-                    aria-hidden="true"
-                    className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-primary-container font-label text-xs font-bold text-on-primary-container"
-                  >
-                    {i + 1}
-                  </span>
-                  <span>{step}</span>
-                </li>
-              ))}
-            </ol>
+            <StepList title="Set up your wallet" steps={setup.steps} from={1} />
+            <StepList title="Then earn" steps={setup.earn} from={setup.steps.length + 1} className="mt-5" />
             <p className="mt-5 border-t border-dashed border-outline-variant pt-4 font-body text-sm text-on-surface-variant">
               Centient runs on Stellar testnet, so the XLM and USDC here are test money.
             </p>
@@ -153,5 +156,26 @@ export default function WalletSetupVideos() {
         </div>
       </div>
     </section>
+  );
+}
+
+function StepList({ title, steps, from, className = "" }: { title: string; steps: string[]; from: number; className?: string }) {
+  return (
+    <div className={className}>
+      <h3 className="font-label text-xs font-bold uppercase tracking-[0.08em] text-primary">{title}</h3>
+      <ol start={from} className="mt-3 flex flex-col gap-3">
+        {steps.map((step, i) => (
+          <li key={step} className="flex gap-3 font-body text-[0.9375rem] leading-snug text-on-surface">
+            <span
+              aria-hidden="true"
+              className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-primary-container font-label text-xs font-bold text-on-primary-container"
+            >
+              {from + i}
+            </span>
+            <span>{step}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }

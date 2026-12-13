@@ -145,7 +145,7 @@ export default function LoginScreen({ onWalletSignedIn, onEmailSignIn, error }: 
                 {/* PRIMARY (#26): wallet-first. On the field it is a solid paper pill. */}
                 <WalletSignIn onSignedIn={() => onWalletSignedIn()} tone="field" />
 
-                {/* No wallet yet? The 30-second setup videos sit right under the hero. */}
+                {/* No wallet yet? The setup-to-payout videos sit right under the hero. */}
                 <a
                   href="#setup"
                   className="flex items-center gap-2 rounded-full font-label text-sm font-semibold text-on-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-surface-container-lowest focus-visible:ring-offset-2 focus-visible:ring-offset-primary"
@@ -153,7 +153,7 @@ export default function LoginScreen({ onWalletSignedIn, onEmailSignIn, error }: 
                   <span className="material-symbols-outlined text-[20px] text-secondary-container" aria-hidden="true">
                     play_circle
                   </span>
-                  New to wallets? Watch the 30-second Varial setup
+                  New to wallets? Watch the setup, start to payout
                 </a>
 
                 <p className="font-body text-sm text-on-primary/90">
