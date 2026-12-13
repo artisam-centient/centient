@@ -9,6 +9,7 @@ import { Drift, PAPER } from "./LandingWidgets";
 import LandingPhone from "./LandingPhone";
 import PayoutFeed from "./PayoutFeed";
 import WalletSignIn from "./WalletSignIn";
+import WalletSetupVideos from "./WalletSetupVideos";
 import { deployedBuild } from "@/lib/build-info";
 import { REWARD_TOKEN_SYMBOL } from "@/lib/constants";
 import { useLogoReady } from "@/lib/use-logo-ready";
@@ -33,6 +34,7 @@ const FOCUS_RING =
 
 /** In page order. The ids are stable anchors other pages and docs link to. */
 const SECTIONS = [
+  { href: "#setup", label: "Set up" },
   { href: "#payouts", label: "Payouts" },
   { href: "#how-it-works", label: "How it works" },
   { href: "#watch", label: "Watch" },
@@ -143,6 +145,17 @@ export default function LoginScreen({ onWalletSignedIn, onEmailSignIn, error }: 
                 {/* PRIMARY (#26): wallet-first. On the field it is a solid paper pill. */}
                 <WalletSignIn onSignedIn={() => onWalletSignedIn()} tone="field" />
 
+                {/* No wallet yet? The 30-second setup videos sit right under the hero. */}
+                <a
+                  href="#setup"
+                  className="flex items-center gap-2 rounded-full font-label text-sm font-semibold text-on-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-surface-container-lowest focus-visible:ring-offset-2 focus-visible:ring-offset-primary"
+                >
+                  <span className="material-symbols-outlined text-[20px] text-secondary-container" aria-hidden="true">
+                    play_circle
+                  </span>
+                  New to wallets? Watch the 30-second Varial setup
+                </a>
+
                 <p className="font-body text-sm text-on-primary/90">
                   Signed up with email before?{" "}
                   <button
@@ -160,6 +173,8 @@ export default function LoginScreen({ onWalletSignedIn, onEmailSignIn, error }: 
             <LandingPhone />
           </div>
         </section>
+
+        <WalletSetupVideos />
 
         <PayoutFeed />
 
