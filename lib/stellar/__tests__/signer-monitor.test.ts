@@ -151,7 +151,7 @@ describe("readAccountSigners", () => {
     const entry = new xdr.AccountEntry({
       accountId: Keypair.fromPublicKey(payout).xdrAccountId(),
       balance: xdr.Int64.fromString("100000000"),
-      seqNum: xdr.SequenceNumber.fromString("1"),
+      seqNum: xdr.Int64.fromString("1"),
       numSubEntries: set.signers.length,
       inflationDest: null,
       flags: 0,
