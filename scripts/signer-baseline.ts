@@ -47,8 +47,9 @@ async function main() {
   if (approve && !by) throw new Error('--approve needs --by "<who approves>"');
 
   const accounts = monitoredAccounts().filter((a) => !only || a.role === (only as SignerRole));
-  for (const { role, account } of accounts) {
+  for (const { role, account, invalid } of accounts) {
     const label = SIGNER_ROLE_LABEL[role];
+    if (invalid) throw new Error(`${label}: the account setting is not a valid G… address`);
     if (!account) {
       console.log(`${label}: not configured, skipped`);
       continue;

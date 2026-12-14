@@ -33,7 +33,7 @@ the SOW asks for. Every status page load also runs it.
 | --- | --- | --- |
 | `ok` | The ledger matches the approved baseline exactly | none |
 | `changed` | The ledger differs from the baseline: a signer added, removed or reweighted, or a threshold or the master weight changed | **PAGE** `signer-set-changed:<role>` |
-| `unknown` | The check didn't get an answer: RPC timed out or failed, the account isn't on the ledger, or the baselines couldn't be read. Never shown as OK | WARN `signer-monitor-unknown:<role>` |
+| `unknown` | The check didn't get an answer: RPC timed out or failed, the RPC endpoint serves another network, the account setting is malformed or the account isn't on the ledger, or the baselines couldn't be read. Never shown as OK | WARN `signer-monitor-unknown:<role>` |
 | `no_baseline` | No baseline approved yet for this account | WARN `signer-baseline-missing:<role>` |
 | `unconfigured` | The account's setting is empty on this deployment | none |
 
@@ -95,8 +95,11 @@ approval. Approve right after the deploy, once the dry run shows the expected
 Check `GET /api/health/rpc`. A `timeout`, `network` or `http` error is the RPC
 endpoint: it clears on its own, or set `STELLAR_RPC_URL` to another provider. An
 `account_not_found` reason means the configured address is wrong or the account
-was merged. Look at it at once. `baseline_unavailable` means the database read
-failed.
+was merged. Look at it at once. `invalid_account_setting` means the account
+setting isn't a valid G… address. `rpc_wrong_network` means `STELLAR_RPC_URL`
+serves a different network than `STELLAR_NETWORK`: every read checks the
+endpoint's passphrase first, so an RPC on the wrong network can't report OK.
+`baseline_unavailable` means the database read failed.
 
 ### Evidence
 

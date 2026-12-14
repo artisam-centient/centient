@@ -1,4 +1,4 @@
-import { Keypair, xdr } from "@stellar/stellar-sdk";
+import { Keypair, Networks, xdr } from "@stellar/stellar-sdk";
 import { describe, expect, it, vi } from "vitest";
 import { StellarRpcError, readAccountSigners, type AccountSignerSet } from "../rpc";
 import {
@@ -135,6 +135,18 @@ describe("checkSignerSets", () => {
     expect(noStore[0].reason).toBe("baseline_unavailable");
   });
 
+  it("reports a malformed account setting as unknown, not unconfigured", async () => {
+    const read = vi.fn();
+    const checks = await checkSignerSets({
+      env: { STELLAR_PLATFORM_ACCOUNT: payout, STELLAR_COLD_RESERVE_ACCOUNT: "GTYPO" },
+      read: async (account) => live(account, twoOfThree(ops, policy)),
+      loadBaselines: baselines,
+    });
+    expect(checks[1]).toMatchObject({ role: "cold_reserve", status: "unknown", reason: "invalid_account_setting" });
+    expect(signerMonitorAlerts(checks).map((a) => a.key)).toContain("signer-monitor-unknown:cold_reserve");
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it("says no_baseline before one is approved, and unconfigured without an address", async () => {
     const checks = await checkSignerSets({
       env: { STELLAR_PLATFORM_ACCOUNT: payout },
@@ -145,6 +157,9 @@ describe("checkSignerSets", () => {
     expect(signerMonitorAlerts(checks).map((a) => a.severity)).toEqual(["WARN"]);
   });
 });
+
+const testnet = async () => ({ friendbotUrl: "", passphrase: Networks.TESTNET as string, protocolVersion: "23" });
+const opts = { timeoutMs: 1000, env: {}, expectedPassphrase: Networks.TESTNET };
 
 describe("readAccountSigners", () => {
   function accountEntry(set: SignerSet) {
@@ -172,29 +187,41 @@ describe("readAccountSigners", () => {
   it("decodes signers and thresholds from getLedgerEntries", async () => {
     const set = twoOfThree(ops, policy);
     const transport = {
+      getNetwork: testnet,
       getLedgerEntries: vi.fn(async () => ({
         latestLedger: 500,
         entries: [{ key: {} as xdr.LedgerKey, val: accountEntry(set), lastModifiedLedgerSeq: 400 }],
       })),
     };
-    const read = await readAccountSigners(payout, { transport, timeoutMs: 1000, env: {} });
+    const read = await readAccountSigners(payout, { transport, ...opts });
     expect(read).toEqual({ account: payout, ...set, lastModifiedLedger: 400, latestLedger: 500 });
     const [key] = transport.getLedgerEntries.mock.calls[0] as unknown as [xdr.LedgerKey];
     expect(key.switch().name).toBe("account");
   });
 
   it("resolves null for an account that doesn't exist", async () => {
-    const transport = { getLedgerEntries: async () => ({ latestLedger: 500, entries: [] }) };
-    expect(await readAccountSigners(payout, { transport, timeoutMs: 1000, env: {} })).toBeNull();
+    const transport = { getNetwork: testnet, getLedgerEntries: async () => ({ latestLedger: 500, entries: [] }) };
+    expect(await readAccountSigners(payout, { transport, ...opts })).toBeNull();
+  });
+
+  it("refuses an endpoint on another network before reading the account", async () => {
+    const getLedgerEntries = vi.fn();
+    const transport = {
+      getNetwork: async () => ({ friendbotUrl: "", passphrase: Networks.PUBLIC as string, protocolVersion: "23" }),
+      getLedgerEntries,
+    };
+    await expect(readAccountSigners(payout, { transport, ...opts })).rejects.toMatchObject({ code: "wrong_network" });
+    expect(getLedgerEntries).not.toHaveBeenCalled();
   });
 
   it("maps a transport failure onto a StellarRpcError", async () => {
     const transport = {
+      getNetwork: testnet,
       getLedgerEntries: async () => {
         throw Object.assign(new Error("bad"), { response: { status: 503 } });
       },
     };
-    await expect(readAccountSigners(payout, { transport, timeoutMs: 1000, env: {} })).rejects.toMatchObject({
+    await expect(readAccountSigners(payout, { transport, ...opts })).rejects.toMatchObject({
       name: "StellarRpcError",
       code: "http",
     });

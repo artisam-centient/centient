@@ -35,11 +35,6 @@ const ROLE_ENV: Record<SignerRole, string> = {
   cold_reserve: "STELLAR_COLD_RESERVE_ACCOUNT",
 };
 
-export interface MonitoredAccount {
-  role: SignerRole;
-  account: string;
-}
-
 /** The comparable part of a signer set: what the baseline pins. */
 export interface SignerSet {
   masterWeight: number;
@@ -83,14 +78,19 @@ export interface SignerCheck {
   reason: string | null;
 }
 
-/** The monitored accounts, from the same settings the payout rail uses. */
-export function monitoredAccounts(env: Env = process.env): Array<MonitoredAccount | { role: SignerRole; account: null }> {
+/**
+ * The monitored accounts, from the same settings the payout rail uses. An unset
+ * setting is `account: null`; a set but malformed one is `invalid: true`, which
+ * the check reports as unknown, never as unconfigured.
+ */
+export function monitoredAccounts(
+  env: Env = process.env,
+): Array<{ role: SignerRole; account: string | null; invalid: boolean }> {
   return (Object.keys(ROLE_ENV) as SignerRole[]).map((role) => {
-    const account = env[ROLE_ENV[role]]?.trim();
-    return {
-      role,
-      account: account && StrKey.isValidEd25519PublicKey(account) ? account : null,
-    };
+    const raw = env[ROLE_ENV[role]]?.trim();
+    if (!raw) return { role, account: null, invalid: false };
+    const valid = StrKey.isValidEd25519PublicKey(raw);
+    return { role, account: valid ? raw : null, invalid: !valid };
   });
 }
 
@@ -180,7 +180,7 @@ export async function checkSignerSets(deps: CheckSignerSetsDeps = {}): Promise<S
   }
 
   return Promise.all(
-    accounts.map(async ({ role, account }): Promise<SignerCheck> => {
+    accounts.map(async ({ role, account, invalid }): Promise<SignerCheck> => {
       const base: SignerCheck = {
         role,
         account,
@@ -191,6 +191,7 @@ export async function checkSignerSets(deps: CheckSignerSetsDeps = {}): Promise<S
         latestLedger: null,
         reason: null,
       };
+      if (invalid) return { ...base, reason: "invalid_account_setting" };
       if (!account) return { ...base, status: "unconfigured" };
 
       let live: AccountSignerSet | null;

@@ -388,8 +388,9 @@ export async function checkRpcHealth(
 
 // --- account signers (#249) ---------------------------------------------------
 
-/** The slice of `rpc.Server` that reads ledger entries. */
+/** The slice of `rpc.Server` that reads ledger entries, and says which network it serves. */
 export interface LedgerEntriesTransport {
+  getNetwork(): Promise<rpc.Api.GetNetworkResponse>;
   getLedgerEntries(...keys: xdr.LedgerKey[]): Promise<rpc.Api.GetLedgerEntriesResponse>;
 }
 
@@ -420,12 +421,20 @@ export interface AccountSignerSet {
 /**
  * Read an account's signers and thresholds through Stellar RPC
  * `getLedgerEntries` (not Horizon), under the shared deadline and error
- * vocabulary. Resolves `null` when the account does not exist; every failure
- * to get an answer throws a {@link StellarRpcError}.
+ * vocabulary. The endpoint must first say it serves the expected network
+ * (`getNetwork`), so a misconfigured RPC URL can't vouch for an account on
+ * another network. Resolves `null` when the account does not exist; every
+ * failure to get an answer throws a {@link StellarRpcError}.
  */
 export async function readAccountSigners(
   accountId: string,
-  options: { transport?: LedgerEntriesTransport; timeoutMs?: number; env?: Env } = {},
+  options: {
+    transport?: LedgerEntriesTransport;
+    timeoutMs?: number;
+    env?: Env;
+    /** The passphrase the endpoint must report. Defaults to the active network's. */
+    expectedPassphrase?: string;
+  } = {},
 ): Promise<AccountSignerSet | null> {
   const env = options.env ?? process.env;
   const timeoutMs = options.timeoutMs ?? rpcTimeoutMs(env);
@@ -433,6 +442,16 @@ export async function readAccountSigners(
     throw new Error("readAccountSigners: not a Stellar account id");
   }
   const transport = options.transport ?? createRpcTransport(rpcUrl(env), timeoutMs);
+  const expected = options.expectedPassphrase ?? networkPassphrase();
+  const network = await withDeadline("getNetwork", timeoutMs, () => transport.getNetwork());
+  if (typeof network?.passphrase !== "string") {
+    throw new StellarRpcError("invalid_response", "getNetwork", "no passphrase", { retryable: false });
+  }
+  if (network.passphrase !== expected) {
+    throw new StellarRpcError("wrong_network", "getNetwork", "endpoint serves a different network than STELLAR_NETWORK", {
+      retryable: false,
+    });
+  }
   const key = xdr.LedgerKey.account(
     new xdr.LedgerKeyAccount({ accountId: Keypair.fromPublicKey(accountId).xdrAccountId() }),
   );
