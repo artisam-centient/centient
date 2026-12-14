@@ -110,6 +110,53 @@ export function buildRotationTx(input: {
     .build();
 }
 
+/** The longest an envelope may stay valid: collected signatures must not stay usable for long. */
+export const MAX_ROTATION_WINDOW_SECONDS = 7 * 24 * 60 * 60;
+/** The most a rotation may pay in fees, in stroops. */
+export const MAX_ROTATION_FEE_STROOPS = 10_000;
+
+/**
+ * Reasons an envelope must not be signed or submitted, whoever built it: it has
+ * to be exactly the plan's two operations, on the multisig account, paid by a
+ * separate fee account, with a bounded expiry and a small fee. `sign` and
+ * `submit` both check this, so an envelope edited between signers is refused.
+ */
+export function envelopeProblems(tx: Transaction, plan: RotationPlan, nowSeconds = Math.floor(Date.now() / 1000)): string[] {
+  const problems: string[] = [];
+  if (tx.source === plan.account) {
+    problems.push("the transaction source is the multisig account: a payout would invalidate it; use a separate fee account");
+  }
+  const maxTime = Number(tx.timeBounds?.maxTime ?? 0);
+  if (!maxTime) problems.push("the envelope has no expiry");
+  else if (maxTime > nowSeconds + MAX_ROTATION_WINDOW_SECONDS) problems.push("the envelope stays valid for more than 7 days");
+  else if (maxTime <= nowSeconds) problems.push("the envelope has expired");
+  if (Number(tx.fee) > MAX_ROTATION_FEE_STROOPS) problems.push(`the fee ${tx.fee} stroops is above ${MAX_ROTATION_FEE_STROOPS}`);
+  const ops = tx.operations;
+  const isSwap = (i: number, key: string, weight: number) => {
+    const op = ops[i];
+    return (
+      op?.type === "setOptions" &&
+      op.source === plan.account &&
+      op.signer != null &&
+      "ed25519PublicKey" in op.signer &&
+      op.signer.ed25519PublicKey === key &&
+      Number(op.signer.weight ?? 0) === weight &&
+      op.masterWeight == null &&
+      op.lowThreshold == null &&
+      op.medThreshold == null &&
+      op.highThreshold == null &&
+      op.setFlags == null &&
+      op.clearFlags == null &&
+      op.inflationDest == null &&
+      op.homeDomain == null
+    );
+  };
+  if (ops.length !== 2 || !isSwap(0, plan.newKey, 1) || !isSwap(1, plan.oldKey, 0)) {
+    problems.push("the operations aren't exactly: add the new key at weight 1, then set the old key to 0, on the multisig account");
+  }
+  return problems;
+}
+
 export interface RotationSummary {
   hash: string;
   feeAccount: string;

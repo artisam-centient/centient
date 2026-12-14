@@ -1,7 +1,8 @@
-import { Account, Keypair, Networks, TransactionBuilder, type Transaction } from "@stellar/stellar-sdk";
+import { Account, Keypair, Networks, Operation, TransactionBuilder, type Transaction } from "@stellar/stellar-sdk";
 import { describe, expect, it } from "vitest";
 import {
   buildRotationTx,
+  envelopeProblems,
   rotationProblems,
   signRotationTx,
   signatureReport,
@@ -110,5 +111,46 @@ describe("signatures", () => {
     signRotationTx(tx, policyNew, [policyNew.publicKey()]);
     signRotationTx(tx, ops, [ops.publicKey()]);
     expect(signatureReport(tx, plan, current)).toMatchObject({ multisigWeight: 1, ready: false });
+  });
+});
+
+describe("envelopeProblems", () => {
+  const now = 1_700_000_000;
+  const swap = (b: TransactionBuilder) =>
+    b
+      .addOperation(Operation.setOptions({ source: plan.account, signer: { ed25519PublicKey: plan.newKey, weight: 1 } }))
+      .addOperation(Operation.setOptions({ source: plan.account, signer: { ed25519PublicKey: plan.oldKey, weight: 0 } }));
+  const builder = (source: string, timebounds: { minTime: number; maxTime: number }, fee = "1000") =>
+    new TransactionBuilder(new Account(source, "5"), { fee, networkPassphrase: Networks.TESTNET, timebounds });
+
+  it("accepts the envelope buildRotationTx makes", () => {
+    expect(envelopeProblems(build(), plan, now)).toEqual([]);
+  });
+
+  it("refuses an envelope sourced from the multisig account", () => {
+    const tx = swap(builder(master.publicKey(), { minTime: 0, maxTime: now + 3600 })).build();
+    expect(envelopeProblems(tx, plan, now).join()).toMatch(/source is the multisig account/);
+  });
+
+  it("refuses an unbounded, a too-long and an expired envelope", () => {
+    const unbounded = swap(builder(fee.publicKey(), { minTime: 0, maxTime: 0 })).build();
+    expect(envelopeProblems(unbounded, plan, now).join()).toMatch(/no expiry/);
+    const long = swap(builder(fee.publicKey(), { minTime: 0, maxTime: now + 30 * 86400 })).build();
+    expect(envelopeProblems(long, plan, now).join()).toMatch(/more than 7 days/);
+    expect(envelopeProblems(build(), plan, now + 2 * 86400).join()).toMatch(/expired/);
+  });
+
+  it("refuses a high fee and any operation beyond the plan's swap", () => {
+    const pricey = swap(builder(fee.publicKey(), { minTime: 0, maxTime: now + 3600 }, "1000000")).build();
+    expect(envelopeProblems(pricey, plan, now).join()).toMatch(/fee/);
+    const extra = swap(builder(fee.publicKey(), { minTime: 0, maxTime: now + 3600 }))
+      .addOperation(Operation.setOptions({ source: plan.account, masterWeight: 2 }))
+      .build();
+    expect(envelopeProblems(extra, plan, now).join()).toMatch(/operations aren't exactly/);
+    const sneaky = builder(fee.publicKey(), { minTime: 0, maxTime: now + 3600 })
+      .addOperation(Operation.setOptions({ source: plan.account, signer: { ed25519PublicKey: plan.newKey, weight: 1 }, lowThreshold: 1 }))
+      .addOperation(Operation.setOptions({ source: plan.account, signer: { ed25519PublicKey: plan.oldKey, weight: 0 } }))
+      .build();
+    expect(envelopeProblems(sneaky, plan, now).join()).toMatch(/operations aren't exactly/);
   });
 });

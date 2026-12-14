@@ -20,6 +20,7 @@ import { Keypair, TransactionBuilder, type Transaction } from "@stellar/stellar-
 import { horizonUrl, networkPassphrase, server, explorerUrl } from "@/lib/stellar/config";
 import {
   buildRotationTx,
+  envelopeProblems,
   rotationProblems,
   signRotationTx,
   signatureReport,
@@ -68,12 +69,8 @@ function show(tx: Transaction, plan: RotationPlan) {
   for (const op of s.operations) {
     console.log(`  set-options on ${op.source}: signer ${op.signer} → weight ${op.weight}`);
   }
-  const expected =
-    s.operations.length === 2 &&
-    s.operations.every((op) => op.source === plan.account) &&
-    s.operations[0].signer === plan.newKey && s.operations[0].weight === 1 &&
-    s.operations[1].signer === plan.oldKey && s.operations[1].weight === 0;
-  if (!expected) throw new Error("the envelope doesn't match its plan: don't sign it");
+  const problems = envelopeProblems(tx, plan);
+  if (problems.length) throw new Error(`refusing this envelope: ${problems.join("; ")}`);
 }
 
 function askHidden(prompt: string): Promise<string> {
